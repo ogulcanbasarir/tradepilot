@@ -1,4 +1,4 @@
-// Ortak kaynak yapısını canlı denemek için. Yalnızca geliştirme modunda çalışır, yayında 404 döner. Ekran kullanmaz.
+// Ortak kaynak yapısını canlı denemek için. Yalnızca geliştirme modunda çalışır, yayında 404 döner. Ekran bu adresi kullanmaz.
 // Örnek: /api/providers?source=us_census&hs=030384&reporter=US&freq=A&from=2025-01-01&to=2025-01-01
 import { NextResponse } from "next/server";
 import { censusProvider } from "@/lib/providers/census";

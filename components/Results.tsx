@@ -3,7 +3,7 @@
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
 import { countryName } from "@/lib/countries";
-import { formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
+import { CENSUS_NOTICE, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import { findingText, summaryOf } from "@/lib/summary";
 import type { Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
@@ -14,6 +14,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const f = formatters(lang);
   const { year, suppliers, currency, series, markets, sources } = market;
   const buy = market.mode === "buy";
+  const us = market.source === "census";
   const name = (code: string) => countryName(code, lang);
   const here = name(market.country);
   const sourceLine = t.source(market.source, market.latestMonth ? f.month(market.latestMonth) : market.updated && f.date(market.updated), f.date(market.fetched), year);
@@ -25,7 +26,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
     <>
       <DataTable<MarketRow>
         t={t} lang={lang} title={t.markets(markets.year)} rows={markets.rows} selected={market.country} onPick={onCountry} footer={eurostatLine}
-        notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : [])]}
+        notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : []), ...(us ? [t.usNote] : [])]}
         columns={[
           country(),
           // Sterlin satırı euro sıralamasına girmez, sona kalır.
@@ -41,7 +42,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   );
   const sourceTable = sources && sources.year !== null && sources.rows.length > 0 && (
     <DataTable<SourceRow>
-      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here)]}
+      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here), ...(us ? [t.usSourcesNote] : [])]}
       columns={[
         country(),
         { name: t.value("€"), sort: (r) => r.value, text: (r) => f.million(r.value) },
@@ -83,6 +84,8 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       case "sumMismatch": return t.sumMismatch(f.pct(w.percent));
       case "hiddenQuantity": return t.hiddenQuantity;
       case "priceCoverage": return t.priceCoverage(f.pct(w.percent));
+      case "otherUnit": return t.otherUnit(t.unit[w.unit] ?? w.unit);
+      case "redactedQuantity": return t.redactedQuantity;
       case "unspecified": return t.unspecified(f.pct(w.percent));
       case "importersIncomplete": return t.importersIncomplete(w.codes.map(name).join(", "), markets?.year ?? year);
       case "descriptionMismatch": return t.descriptionMismatch;
@@ -91,7 +94,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
 
   // ad, değer, kısa not, açıklama
   const facts: [string, string, string?, string?][] = [
-    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`],
+    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`, undefined, us ? t.basis : undefined],
     [t.against(year - 1), f.change(market.change)],
     ...(buy
       ? ([
@@ -99,7 +102,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           [t.lowPrice, f.perKg(cheapest?.price ?? null, currency), cheapest ? `${name(cheapest.code)}, ${t.lowPriceNote}` : undefined],
         ] as [string, string, string?, string?][])
       : ([
-          [t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
+          [us ? t.shareTRorigin : t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
           ...(turkiye ? [[t.priceTR, f.perKg(turkiye.price, currency)]] : []),
         ] as [string, string, string?, string?][])),
     [t.avgPrice, f.perKg(market.price, currency)],
@@ -116,6 +119,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       return !buy ? part : part !== null && part >= RULES.minShare ? s.prices[i] : null;
     }),
   }));
+  const noPrices = us && buy && detailLines.every((l) => l.values.every((v) => v === null)); // miktarı kg olmayan ürün
   const million = (v: number | null) => (v === null ? null : v / 1e6);
   const totalLines: Line[] = [
     { code: "total", name: t.total, values: series.map((s) => million(s.total)) },
@@ -146,6 +150,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         <p className="muted">
           {t.period(year)} <a href={SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
         </p>
+        {us && <p className="muted">{CENSUS_NOTICE}</p>}
       </section>
       <dl>
         {facts.map(([label, value, note, explain]) => (
@@ -162,6 +167,26 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         </ul>
       )}
       <div className="stack">
+        {market.measures && (
+          <section>
+            <div className="section-head"><h2>{t.measures(year)}</h2></div>
+            <p className="muted">{t.measuresNote}</p>
+            <div className="scroll">
+              <table className="measures">
+                <thead><tr><th className="pad name">{t.measureName}</th><th className="pad">{t.value(currency)}</th><th className="pad">{t.fromTR}</th></tr></thead>
+                <tbody>
+                  {market.measures.map((m, i) => (
+                    <tr key={m.flowDetail + m.valuation} className={i ? "" : "selected"}>
+                      <td className="name">{t.measure[m.flowDetail]}, {t.valuation[m.valuation]}</td>
+                      <td>{f.million(m.value)}</td>
+                      <td>{m.fromTR === null ? "-" : f.million(m.fromTR)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
         {findings.length > 0 && (
           <section>
             <div className="section-head"><h2>{buy ? t.evaluationBuy : t.evaluationSell(here)}</h2></div>
@@ -173,14 +198,14 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
             </ul>
             <details>
               <summary>{t.rulesTitle}</summary>
-              <ul className="rules">{(buy ? t.rulesBuy : t.rulesSell).map((r) => <li key={r}>{r}</li>)}</ul>
+              <ul className="rules">{(buy ? [...t.rulesBuy, ...(us ? [t.usAlternativeRule] : [])] : t.rulesSell).map((r) => <li key={r}>{r}</li>)}</ul>
             </details>
           </section>
         )}
         <div className="charts">
           <LineChart t={t} title={t.trend(here, currency)} years={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
-          {detailLines.length > 0 && (buy
-            ? <LineChart t={t} title={t.priceChart(currency)} note={t.priceChartNote} years={years} lines={detailLines} text={f.price} tick={f.num} />
+          {detailLines.length > 0 && !noPrices && (buy
+            ? <LineChart t={t} title={t.priceChart(currency)} note={us ? t.priceChartNoteCensus : t.priceChartNote} years={years} lines={detailLines} text={f.price} tick={f.num} />
             : <LineChart t={t} title={t.shareChart} note={t.shareChartNote(here)} years={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
         </div>
         {suppliers.length ? (

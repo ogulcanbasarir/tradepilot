@@ -1,6 +1,6 @@
 # TradePilot
 
-Ürün ve ülke bazında dış ticaret verisi gösteren web uygulaması. AB ülkeleri Eurostat'tan, İngiltere kendi gümrük idaresinden (HMRC) gelir. Cevaplar bir gün saklanır.
+Ürün ve ülke bazında dış ticaret verisi gösteren web uygulaması. AB ülkeleri Eurostat'tan, İngiltere kendi gümrük idaresinden (HMRC), ABD US Census Bureau'dan gelir. Cevaplar bir gün saklanır.
 
 ## Çalıştırma
 
@@ -33,8 +33,9 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `tools/tarife.py` | Yeni yılın cetvelinden yukarıdaki dosyayı üretir (yılda bir) |
 | `lib/market.ts` | Kaynakları birleştirir |
 | `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
-| `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. Ekran henüz kullanmaz |
-| `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister, ekranda henüz yok |
+| `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. ABD ekranı bu yapıyı kullanır, AB ve İngiltere eski yolu |
+| `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister |
+| `lib/census.ts` | Census kayıtlarını ABD ekranının biçimine çevirir |
 | `data/census-countries.json` | Census ülke kodlarının ISO karşılığı (Schedule C) |
 | `app/api/providers/` | Kaynakları canlı deneme adresi, yalnızca geliştirme modunda |
 | `lib/http.ts` | Dış kaynaklara giden istekler ve hata türleri |
@@ -52,11 +53,11 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 
 ## Verinin sınırları
 
-- AB ülkelerinin ve İngiltere'nin ithalatı vardır. Türkiye, ABD gibi ülkelerin ithalatı henüz yoktur.
-- Birleşik Krallık rakamları sterlindir, euroya çevrilmez.
+- AB ülkelerinin, İngiltere'nin ve ABD'nin ithalatı vardır. Türkiye'nin ithalatı henüz yoktur.
+- Birleşik Krallık rakamları sterlin, ABD rakamları dolardır. Euroya çevrilmez, aynı toplama veya sıralamaya girmez.
 - Yalnızca ithalat gösterilir. İhracat değeri ve ticaret dengesi hesaplanmaz.
 - Gelen cevap istenen ürüne ait değilse veya biçimi bozuksa sonuç gösterilmez.
-- Eurostat'ta ülke, AB dışından ithalatta menşe ülkesi, AB içi alımda sevk ülkesidir. HMRC'de sevkiyat ülkesidir.
+- Eurostat'ta ülke, AB dışından ithalatta menşe ülkesi, AB içi alımda sevk ülkesidir. HMRC'de sevkiyat ülkesi, Census'ta menşe ülkesidir.
 - Değerler CIF'tir, FOB ihracat fiyatıyla doğrudan karşılaştırılamaz.
 - Ticaret kaydının görülmemesi, bir HS kodunun geçersiz olduğunu göstermez.
 - Kayıt yoksa ekranda "kayıt yok" yazar, tahmin gösterilmez.

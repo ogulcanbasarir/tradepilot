@@ -1,6 +1,8 @@
 // Kaynakları birleştirir. Seçilen ülkenin ithalatı iki modda da gerekir; yanına satışta diğer pazarlar,
-// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir.
+// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir. ABD (dolar) yalnızca kendi sayfasında görünür,
+// AB ve Birleşik Krallık'ın karşılaştırma tablosuna satır olarak girmez.
 import { shareOf } from "./calc";
+import { getUsDetail } from "./census";
 import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eurostat";
 import { getUkDetail, ukMarketRow } from "./hmrc";
 import { descriptionsAgree } from "./hs";
@@ -44,7 +46,7 @@ export async function getMarket(hs: string, country: string, mode: Mode): Promis
   const isUk = country === "GB";
   // Yan kaynak cevap vermezse sayfa yine açılır, ekranda eksik olduğu yazılır.
   const [detail, side, uk] = await Promise.allSettled([
-    isUk ? getUkDetail(hs) : getEurostatDetail(hs, country),
+    isUk ? getUkDetail(hs) : country === "US" ? getUsDetail(hs) : getEurostatDetail(hs, country),
     getSide(hs, mode),
     !isUk && mode === "sell" ? getUkDetail(hs) : Promise.resolve(null),
   ]);

@@ -1,10 +1,10 @@
 // ABD dış ticareti: US Census Bureau, International Trade API. Yalnızca sunucuda çalışır.
 // Değer dolardır. İthalatta iki değerleme gelir: gümrük değeri (navlun ve sigorta hariç) ve CIF. İhracat FAS'tır.
 // Anahtar .env.local dosyasındaki CENSUS_API_KEY'den okunur; tarayıcıya, cevaba ve hata yazısına konmaz.
-// Yayında gösterilecek zorunlu metin: "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau."
+// Census'un zorunlu tuttuğu "onaylanmamıştır" metni ekranda gösterilir (lib/i18n.ts, CENSUS_NOTICE).
 import countries from "../../data/census-countries.json"; // Census Schedule C kodu -> ISO; Gazze ve Batı Şeria: PS
 import { checkHs } from "../hs";
-import { getJson, inTurn } from "../http";
+import { getJson } from "../http";
 import { SourceError } from "../types";
 import { assertCovers, hsEdition } from "./common";
 import type { Flow, FlowDetail, TradeProvider, TradeQuery, TradeRecord, Valuation } from "./types";
@@ -57,7 +57,7 @@ const amount = (row: Row, name: string): number => {
 // Altı haneli düzeyde Census miktar vermez. On haneli satırlar toplanır; birimleri farklıysa miktar bilinmez.
 function sum(rows: Row[], m: Measure): { value: number; quantity: TradeRecord["quantity"] } {
   const value = rows.reduce((total, r) => total + amount(r, m.value), 0);
-  const used = rows.filter((r) => amount(r, m.value) > 0);
+  const used = rows.filter((r) => amount(r, m.value) > 0 || amount(r, m.quantity) > 0);
   const counted = used.length ? used : rows;
   const unit = counted[0].UNIT_QY1;
   const known = /^[A-Z0-9]{2,}$/.test(unit) && counted.every((r) => r.UNIT_QY1 === unit && r[`${m.quantity}_FLAG`] === "-");
@@ -110,20 +110,21 @@ export const censusProvider: TradeProvider = {
   async fetch(q) {
     assertCovers(censusProvider, q);
     const key = process.env.CENSUS_API_KEY?.trim();
-    if (!key) throw new SourceError("source", "census", "CENSUS_API_KEY tanımlı değil");
+    if (!key) throw new SourceError("noKey", "census", "CENSUS_API_KEY tanımlı değil");
 
     const [first, last] = [q.from.slice(0, 7), q.to.slice(0, 7)];
-    const times = q.freq === "M" ? [first === last ? first : `from ${first} to ${last}`]
-      : Array.from({ length: Number(last.slice(0, 4)) - Number(first.slice(0, 4)) + 1 }, (_, i) => `${Number(first.slice(0, 4)) + i}-12`);
-    const wanted = (time: string) => (q.freq === "A" ? times.includes(time) : /^\d{4}-\d{2}$/.test(time) && time >= first && time <= last);
+    // Yıllıkta her yılın yalnızca aralık ayı istenir; hepsi tek sorguda gelir.
+    const [from, to] = q.freq === "A" ? [`${first.slice(0, 4)}-12`, `${last.slice(0, 4)}-12`] : [first, last];
+    const wanted = (time: string) => /^\d{4}-\d{2}$/.test(time) && time >= from && time <= to && (q.freq === "M" || time.endsWith("-12"));
     const names = [...new Set(measuresOf(q.flow, q.freq).flatMap((m) => [m.value, m.quantity, `${m.quantity}_FLAG`]))];
     const [path, product] = q.flow === "import" ? ["imports", "I_COMMODITY"] : ["exports", "E_COMMODITY"];
 
-    const replies = await inTurn(times, 2, (time) => getJson("census", `${API}/${path}/hs?${new URLSearchParams({
+    const reply = await getJson("census", `${API}/${path}/hs?${new URLSearchParams({
       get: ["CTY_CODE", ...(q.flow === "export" ? ["DF"] : []), "UNIT_QY1", ...names].join(","),
-      SUMMARY_LVL: "DET", COMM_LVL: "HS10", [product]: `${q.hs6}*`, time, key,
-    })}`, ONE_DAY));
-    const records = buildRecords(replies.flatMap((r) => parseCensus(r.body, q.flow, q.hs6, wanted)), q);
-    return { records, sourceUpdatedAt: null, fetchedAt: replies[0].fetched, missing: records.length ? [] : ["US"] };
+      SUMMARY_LVL: "DET", COMM_LVL: "HS10", [product]: `${q.hs6}*`,
+      ...(q.freq === "A" ? { MONTH: "12" } : {}), time: from === to ? from : `from ${from} to ${to}`, key,
+    })}`, ONE_DAY);
+    const records = buildRecords(parseCensus(reply.body, q.flow, q.hs6, wanted), q);
+    return { records, sourceUpdatedAt: null, fetchedAt: reply.fetched, missing: records.length ? [] : ["US"] };
   },
 };

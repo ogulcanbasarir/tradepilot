@@ -1,6 +1,7 @@
 // Pazar değerlendirmesi. Bütün sonuçlar ekrandaki rakamlardan, aşağıdaki sabit kurallarla çıkar; tahmin içermez.
 // Kurallar ekranda da yazar (lib/i18n.ts içindeki "rules"). Birini değiştirirsen metnini de değiştir.
 import { cheapestSupplier, isCountry, shareOf, topSupplier, trendOf, type Trend } from "./calc";
+import { EU } from "./countries";
 import type { Market, Supplier } from "./types";
 
 export const RULES = { trend: 3, sharePoints: 1, leader: 50, topMarkets: 5, regularYears: 5, minShare: 1, regularMin: 3 };
@@ -87,8 +88,10 @@ function forBuyer(m: Market): (Finding | null)[] {
   const regular: Finding | null = known ? { type: "regular", codes, verdict: codes.length >= RULES.regularMin ? "good" : codes.length ? "neutral" : "watch" } : null;
 
   // AB'nin önemli bir tedarikçisi olup seçilen ülkede payı %1'in altında kalan veya kaydı olmayan ülke
+  // Census menşe ülkesini, Eurostat ise AB üyelerinde sevk ülkesini yazar. Tanımlar farklı olduğu için ABD'de AB üyeleri önerilmez.
+  const skip = m.source === "census" ? EU : [];
   const other = m.sources && m.sources.year === m.year
-    ? m.sources.rows.find((r) => r.code !== m.country && (r.share ?? 0) >= RULES.minShare && (r.shareHere ?? 0) < RULES.minShare) : undefined;
+    ? m.sources.rows.find((r) => r.code !== m.country && !skip.includes(r.code) && (r.share ?? 0) >= RULES.minShare && (r.shareHere ?? 0) < RULES.minShare) : undefined;
   const alternative: Finding | null = other ? { type: "alternative", code: other.code, share: other.share!, price: other.price, shareHere: other.shareHere, verdict: "neutral" } : null;
   return [leader(m), cheapest, priceTrend, regular, alternative, trend(m)];
 }

@@ -37,7 +37,7 @@ export async function inTurn<T, R>(items: T[], limit: number, work: (item: T) =>
   return results;
 }
 
-export async function getJson(source: SourceId | "census", url: string, revalidate: number): Promise<Reply> {
+export async function getJson(source: SourceId, url: string, revalidate: number): Promise<Reply> {
   const now = Date.now();
   // Bekleme sırasında yalnızca cevabı zaten saklanmış olan sorular geçer, onlar kaynağa gitmez.
   if (source === "hmrc" && now < state.pausedUntil && now >= (state.answered.get(url) ?? 0)) {

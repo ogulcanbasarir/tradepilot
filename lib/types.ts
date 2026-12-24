@@ -1,11 +1,11 @@
 // Veri kaynaklarının ortak biçimi. Yeni bir kaynak eklenince o da verisini bu biçime çevirir.
-export type Currency = "€" | "£";
-export type SourceId = "eurostat" | "hmrc";
+export type Currency = "€" | "£" | "$";
+export type SourceId = "eurostat" | "hmrc" | "census";
 export type Mode = "sell" | "buy";
 
 export type Supplier = {
   code: string;
-  value: number; // ülkenin kendi para birimi: euro veya sterlin
+  value: number; // ülkenin kendi para birimi: euro, sterlin veya dolar
   tonnes: number | null; // null: kaynakta miktar yok (sıfır değil)
   price: number | null; // kilo başına
   share: number | null; // yüzde, payda: seçilen ülkenin bu üründeki toplam ithalatı
@@ -54,9 +54,14 @@ export type Warning =
   | { type: "sumMismatch"; percent: number } // satırların toplamı, kaynağın toplamını tutmuyor
   | { type: "hiddenQuantity" } // kaynak bazı miktarları gizlemiş
   | { type: "priceCoverage"; percent: number } // miktarı bilinmeyen pay yüksek, ortalama fiyat verilmedi
+  | { type: "otherUnit"; unit: string } // kaynak miktarı kilogramla vermiyor
+  | { type: "redactedQuantity" } // kaynak bazı miktarları işaretlemeden silmiş olabilir
   | { type: "unspecified"; percent: number } // ülkesi belirtilmeyen ticaretin payı
   | { type: "importersIncomplete"; codes: string[] } // o yıl kaydı olmayan ülkeler
   | { type: "descriptionMismatch" }; // iki kaynağın ürün tanımı uyuşmuyor
+
+// Aynı ithalatın farklı ölçüleri (yalnızca ABD). Yan yana gösterilir, toplanmaz.
+export type Measure = { flowDetail: "general_imports" | "imports_for_consumption"; valuation: "CIF" | "CUSTOMS"; value: number; fromTR: number | null };
 
 // Tek bir ülkenin tek bir üründeki ithalatı
 export type Detail = {
@@ -73,6 +78,7 @@ export type Detail = {
   updated: string | null; // kaynağın bildirdiği son güncelleme
   latestMonth: number | null; // yayımlanan son ay, örnek: 202610
   fetched: string; // bizim çektiğimiz an
+  measures?: Measure[]; // kaynak birden çok ölçü veriyorsa
 };
 
 // Kodun Türk Gümrük Tarife Cetveli'ndeki karşılığı. name ve text null ise kod o cetvelde yok.
@@ -89,13 +95,13 @@ export type Market = Detail & {
 };
 
 // noProduct: kaynak bu ürün kodunu tanımıyor. busy: kaynağın istek sınırı doldu.
-// format: cevap beklediğimiz biçimde değil. source: kaynağa ulaşılamıyor.
-export type ErrorKind = "noProduct" | "busy" | "format" | "source";
+// noKey: sunucuda kaynağın anahtarı yok. format: cevap beklediğimiz biçimde değil. source: kaynağa ulaşılamıyor.
+export type ErrorKind = "noProduct" | "busy" | "noKey" | "format" | "source";
 
 export class SourceError extends Error {
   kind: ErrorKind;
-  source: SourceId | "census"; // census henüz ekranda yok, yalnızca lib/providers kullanır
-  constructor(kind: ErrorKind, source: SourceId | "census", detail: string) {
+  source: SourceId;
+  constructor(kind: ErrorKind, source: SourceId, detail: string) {
     super(`${source}: ${detail}`);
     this.kind = kind;
     this.source = source;

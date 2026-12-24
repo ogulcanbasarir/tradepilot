@@ -7,8 +7,8 @@ export const EU = [
   "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
 ];
 
-// Alıcı ülke olarak seçilebilenler: AB ve kendi kaynağı olan İngiltere.
-export const MARKETS = [...EU, "GB"];
+// Alıcı ülke olarak seçilebilenler: AB ve kendi kaynağı olan Birleşik Krallık ile ABD.
+export const MARKETS = [...EU, "GB", "US"];
 
 // Kaynakların standarttan farklı kullandığı kodlar.
 const SPECIAL: Record<string, { tr: string; en: string }> = {

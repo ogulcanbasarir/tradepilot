@@ -7,7 +7,7 @@ import { createLimit, tooMany } from "@/lib/rateLimit";
 import { tariffOf } from "@/lib/tariff";
 import { SourceError, type ErrorKind } from "@/lib/types";
 
-const STATUS: Record<ErrorKind, number> = { noProduct: 404, busy: 503, format: 502, source: 502 };
+const STATUS: Record<ErrorKind, number> = { noProduct: 404, busy: 503, noKey: 503, format: 502, source: 502 };
 
 const limit = createLimit(60);
 
