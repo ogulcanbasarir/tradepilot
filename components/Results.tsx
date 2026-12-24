@@ -56,8 +56,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   // Türkiye'nin FOB ihracatı kendi tablosunda durur; ithalat (CIF) sütunlarına ve toplamlarına karışmaz.
   const exportsLine = exports && t.exportsSource(exports.updated && f.date(exports.updated), f.date(exports.fetched));
   const exportTable = exports && (exports.year !== null && exports.rows.length > 0 ? (
-    <div>
-      <DataTable<ExportRow>
+    <DataTable<ExportRow>
         t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!}
         notes={[t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
         columns={[
@@ -69,11 +68,10 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           { name: t.yearChange(exports.year), sort: (r) => r.change, text: (r) => f.change(r.change), red: (r) => (r.change ?? 0) < 0 },
           { name: t.annual, sort: (r) => r.annual, text: (r) => f.change(r.annual), red: (r) => (r.annual ?? 0) < 0 },
         ]}
+        source={<a href={EXPORTS_URL} target="_blank" rel="noopener noreferrer">{exportsLine}</a>}
       />
-      <p className="muted note"><a href={EXPORTS_URL} target="_blank" rel="noopener noreferrer">{exportsLine}</a></p>
-    </div>
   ) : (
-    <section>
+    <section className="card">
       <div className="section-head"><h2>{t.exportsTitle}</h2></div>
       <p className="muted">{t.exportsNone}</p>
     </section>
@@ -82,14 +80,14 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
     <>
       {exportTable}
       {buy ? sourceTable : marketTable}
-      {market.missing.map((id) => <p key={id} className="muted note">{t.missing[id]}</p>)}
+      {market.missing.map((id) => <p key={id} className="card muted">{t.missing[id]}</p>)}
     </>
   );
 
   if (year === null || market.value === null) {
     return (
       <>
-        <p className="message">{markets?.rows.length || sources?.rows.length || exports?.rows.length || market.missing.length ? t.noData : t.noDataAnywhere}</p>
+        <p className="card message">{markets?.rows.length || sources?.rows.length || exports?.rows.length || market.missing.length ? t.noData : t.noDataAnywhere}</p>
         <div className="stack">{side}</div>
       </>
     );
@@ -170,19 +168,21 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
 
   return (
     <>
-      <section className="summary">
+      <section className="card summary">
         <h2>{buy ? t.buyTitle(here) : t.sellTitle(here)}</h2>
         {summaryOf(market, lang).map((line) => <p key={line}>{line}</p>)}
-        <p className="muted">
-          {t.period(year)} <a href={SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
+        <p className="meta">
+          <span>{t.period(year)}</span>
+          <a href={SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
         </p>
-        {us && <p className="muted">{CENSUS_NOTICE}</p>}
+        {us && <p className="muted notice">{CENSUS_NOTICE}</p>}
       </section>
-      <dl>
+      <dl className="kpis">
         {facts.map(([label, value, note, explain]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{value} {note && <small>{note}</small>}</dd>
+            <dd>{value}</dd>
+            {note && <dd className="kpi-note">{note}</dd>}
             {explain && <dd className="explain">{explain}</dd>}
           </div>
         ))}
@@ -194,7 +194,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       )}
       <div className="stack">
         {market.measures && (
-          <section>
+          <section className="card">
             <div className="section-head"><h2>{t.measures(year)}</h2></div>
             <p className="muted">{t.measuresNote}</p>
             <div className="scroll">
@@ -214,12 +214,12 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           </section>
         )}
         {findings.length > 0 && (
-          <section>
+          <section className="card">
             <div className="section-head"><h2>{buy ? t.evaluationBuy : t.evaluationSell(here)}</h2></div>
             <ul className="findings">
               {findings.map((x) => {
                 const { title, text } = findingText(x, market, lang);
-                return <li key={x.type}><span className={x.verdict}>{t.verdict[x.verdict]}</span><b>{title}</b><p>{text}</p></li>;
+                return <li key={x.type}><span className={`badge ${x.verdict}`}>{t.verdict[x.verdict]}</span><b>{title}</b><p>{text}</p></li>;
               })}
             </ul>
             <details>
@@ -245,7 +245,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
               : [...base, { name: t.versusTR, sort: (s) => (s.code === "TR" ? null : versus(s, turkiye?.price)), text: (s) => (s.code === "TR" ? "-" : f.change(versus(s, turkiye?.price))) }, share,
                  { name: t.pointsColumn, sort: points, text: (s) => { const p = points(s); return p === null ? "-" : Math.abs(p) < 0.05 ? f.num(0, 1) : `${p > 0 ? "+" : ""}${f.num(p, 1)}`; }, red: (s) => (points(s) ?? 0) < -0.05 }, change]}
           />
-        ) : <p className="message">{t.noData}</p>}
+        ) : <p className="card message">{t.noData}</p>}
         {side}
       </div>
     </>

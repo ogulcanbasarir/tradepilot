@@ -2,6 +2,7 @@
 // Üstteki arama çubuğu: işlem, sektör, ürün, ülke.
 import { useEffect, useRef, useState } from "react";
 import { countryName, MARKETS } from "@/lib/countries";
+import { formsOf } from "@/lib/hs";
 import type { Lang, Text } from "@/lib/i18n";
 import { PRODUCTS, SECTORS, sectorOf, type Product, type Sector } from "@/lib/products";
 import type { Search } from "./MarketScreen";
@@ -15,6 +16,12 @@ type Props = {
   onChange: (next: Partial<Search>) => void;
   onSave: () => void;
 };
+
+// Ürünün formu (taze, dondurulmuş, fileto...) yalnızca tanımdaki kelimelerden okunur; tanım söylemiyorsa etiket çıkmaz.
+function Forms({ t, product }: { t: Text; product: Product }) {
+  const forms = formsOf(product.en);
+  return forms.length > 0 && <span className="tags">{forms.map((x) => <span key={x} className={`tag ${x}`}>{t.form[x]}</span>)}</span>;
+}
 
 export default function Toolbar({ t, lang, search, title, saved, onChange, onSave }: Props) {
   const [sector, setSector] = useState<Sector | "">("");
@@ -58,23 +65,19 @@ export default function Toolbar({ t, lang, search, title, saved, onChange, onSav
     <div className="bar">
       <div className="wrap">
         <div>
-          <label htmlFor="mode">{t.direction}</label>
-          <select id="mode" value={search.mode} onChange={(e) => onChange({ mode: e.target.value as Search["mode"] })}>
-            <option value="sell">{t.sell}</option>
-            <option value="buy">{t.buy}</option>
-          </select>
+          <span className="label" id="mode-label">{t.direction}</span>
+          <div className="segmented" role="group" aria-labelledby="mode-label">
+            {(["sell", "buy"] as const).map((m) => (
+              <button key={m} aria-pressed={search.mode === m} onClick={() => search.mode !== m && onChange({ mode: m })}>{t[m]}</button>
+            ))}
+          </div>
         </div>
         <div>
           <label htmlFor="sector">{t.sector}</label>
           <select
             id="sector"
             value={sector}
-            onChange={(e) => {
-              const next = e.target.value as Sector | "";
-              setSector(next);
-              const first = PRODUCTS.find((p) => sectorOf(p.hs) === next);
-              if (first && sectorOf(search.hs) !== next) onChange({ hs: first.hs });
-            }}
+            onChange={(e) => setSector(e.target.value as Sector | "")} // yalnızca arama listesini süzer, açık ürünü değiştirmez
           >
             <option value="">{t.all}</option>
             {Object.entries(SECTORS).map(([key, s]) => (
@@ -107,6 +110,7 @@ export default function Toolbar({ t, lang, search, title, saved, onChange, onSav
                 <button key={p.hs} onClick={() => pick(p.hs, p)}>
                   <small>{p.hs}</small>
                   <span>{p[lang]}{p.notInTariff && <em> · {t.notInTariffShort}</em>}{p.noRecentTrade && <em> · {t.noRecentTrade}</em>}</span>
+                  <Forms t={t} product={p} />
                 </button>
               ))}
               {list.some((p) => p.noRecentTrade) && <p className="muted">{t.noRecentTradeNote}</p>}

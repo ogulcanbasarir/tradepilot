@@ -1,6 +1,6 @@
 "use client";
 // Ortak tablo. Sütun başlığına tıklayınca sıralanır, istenirse kopyalanır.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Text } from "@/lib/i18n";
 
 export type Column<R> = {
@@ -17,12 +17,13 @@ type Props<R> = {
   columns: Column<R>[]; // ilk sütun ülkedir, ikinci sütuna göre sıralı açılır
   rows: R[];
   footer: string; // kopyalanan tablonun altına kaynak olarak eklenir
+  source?: ReactNode; // tablonun altında görünen kaynak satırı
   onPick?: (code: string) => void;
   selected?: string;
 };
 const FIRST = 10; // ilk açılışta görünen satır sayısı
 
-export default function DataTable<R extends { code: string }>({ t, lang, title, notes, columns, rows, footer, onPick, selected }: Props<R>) {
+export default function DataTable<R extends { code: string }>({ t, lang, title, notes, columns, rows, footer, source, onPick, selected }: Props<R>) {
   const [sort, setSort] = useState<{ at: number; dir: 1 | -1 }>({ at: 1, dir: -1 });
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<"" | "ok" | "fail">("");
@@ -51,7 +52,7 @@ export default function DataTable<R extends { code: string }>({ t, lang, title, 
   };
 
   return (
-    <section>
+    <section className="card">
       <div className="section-head">
         <h2>{title}</h2>
         <button onClick={copy}>{copied === "ok" ? t.copied : copied === "fail" ? t.copyFailed : t.copy}</button>
@@ -86,6 +87,7 @@ export default function DataTable<R extends { code: string }>({ t, lang, title, 
       {sorted.length > short.length && (
         <button className="link more" onClick={() => setOpen(!open)}>{open ? t.showLess : t.showAll(sorted.length)}</button>
       )}
+      {source && <p className="muted source">{source}</p>}
     </section>
   );
 }

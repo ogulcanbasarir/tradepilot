@@ -50,7 +50,7 @@ export default function LineChart({ t, title, note, years, lines, text, tick }: 
   };
 
   return (
-    <section>
+    <section className="card">
       <div className="section-head"><h2>{title}</h2></div>
       {note && <p className="muted">{note}</p>}
       <ul className="legend" aria-live="polite">
@@ -70,7 +70,7 @@ export default function LineChart({ t, title, note, years, lines, text, tick }: 
           >
             {ticks.map((v) => (
               <g key={v}>
-                <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} className="grid-line" />
+                <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} className={v === 0 ? "base-line" : "grid-line"} />
                 <text x={left - 8} y={y(v) + 4} textAnchor="end">{tick(v, digits)}</text>
               </g>
             ))}

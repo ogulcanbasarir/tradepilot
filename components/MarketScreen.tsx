@@ -11,6 +11,24 @@ import Toolbar from "./Toolbar";
 
 export type Search = { hs: string; country: string; mode: Mode; name?: Product };
 const START: Search = { hs: "030284", country: "DE", mode: "sell" };
+
+// Veri gelene kadar sayfanın düzenini gösteren boş kalıp. Ekran okuyucu yalnızca yükleniyor yazısını okur.
+function Skeleton({ text }: { text: string }) {
+  return (
+    <div className="skeleton">
+      <p className="muted" role="status">{text}</p>
+      <div aria-hidden="true">
+        <div className="card"><i className="w40" /><i className="w80" /><i className="w60" /></div>
+        <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i}><i className="w60" /><i className="w40 big" /></div>)}</div>
+        <div className="stack">
+          <div className="charts"><div className="card"><i className="w40" /><i className="block" /></div><div className="card"><i className="w40" /><i className="block" /></div></div>
+          <div className="card"><i className="w40" />{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const same = (a: Search, b: Search) => a.hs === b.hs && a.country === b.country && a.mode === b.mode;
 
 function clean(hs: string | null, country: string | null, mode: string | null, name?: Product): Search {
@@ -101,7 +119,7 @@ export default function MarketScreen() {
     <>
       <header>
         <div className="wrap">
-          <b>TradePilot</b>
+          <b>Trade<span>Pilot</span></b>
           <nav>
             <button aria-pressed={view === "analysis"} onClick={() => setView("analysis")}>{t.analysis}</button>
             <button aria-pressed={view === "saved"} onClick={() => setView("saved")}>{t.savedSearches}{saved.length ? ` (${saved.length})` : ""}</button>
@@ -117,7 +135,7 @@ export default function MarketScreen() {
       {view === "saved" ? (
         <main className="wrap saved">
           <h2>{t.savedSearches}</h2>
-          {!saved.length && <p className="muted">{t.noSaved}</p>}
+          {!saved.length && <p className="card message">{t.noSaved}</p>}
           {saved.map((s) => (
             <div key={s.hs + s.country + s.mode} className="saved-row">
               <button className="link" onClick={() => change(s)}>{titleOf(s)}</button>
@@ -150,12 +168,12 @@ export default function MarketScreen() {
               </details>
             </div>
             {error ? (
-              <div className="message" role="alert">
+              <div className="card message" role="alert">
                 <p>{t.errors[error] ?? t.errors.app}</p>
                 <button className="btn" onClick={() => setAttempt(attempt + 1)}>{t.retry}</button>
               </div>
             ) : !market ? (
-              <p className="message" role="status">{t.loading}</p>
+              <Skeleton text={t.loading} />
             ) : (
               <Results key={market.hs + market.country + market.mode} market={market} lang={lang} onCountry={(c) => change({ country: c })} />
             )}
