@@ -26,7 +26,7 @@ const bad = (detail: string) => new SourceError("format", "eurostat", detail);
 
 // Cevabın biçimini ve gerçekten bizim sorduğumuz şeye ait olduğunu doğrular.
 // Eurostat tanımadığı bir filtreyi sessizce yok sayabildiği için bu kontrol şarttır.
-export function parseJsonStat(body: unknown, asked: Record<string, string[]>): JsonStat {
+export function parseJsonStat(body: unknown, asked: Record<string, string[]>, period = /^\d{4}$/): JsonStat {
   if (!isObject(body)) throw bad("cevap bir nesne değil");
   const { id, size, dimension, value } = body;
   if (!Array.isArray(id) || !Array.isArray(size) || id.length !== size.length || !isObject(dimension)) throw bad("boyut bilgisi eksik");
@@ -49,7 +49,7 @@ export function parseJsonStat(body: unknown, asked: Record<string, string[]>): J
     const got = Object.keys(dims[name]?.index ?? {});
     if (got.length !== codes.length || !codes.every((c) => got.includes(c))) throw bad(`${name} için istenen ${codes.join(",")}, gelen ${got.slice(0, 3).join(",") || "boş"}`);
   }
-  if (!Object.keys(dims.time.index).every((y) => /^\d{4}$/.test(y))) throw bad("yıllar okunamadı");
+  if (!Object.keys(dims.time.index).every((y) => period.test(y))) throw bad("dönemler okunamadı");
   return {
     value: value as Record<string, number>, id: id as string[], size: size as number[], dimension: dims,
     updated: typeof body.updated === "string" && !Number.isNaN(Date.parse(body.updated)) ? body.updated : null,

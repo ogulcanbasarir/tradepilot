@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { censusProvider } from "@/lib/providers/census";
 import { eurostatProvider } from "@/lib/providers/eurostat";
+import { turkiyeProvider } from "@/lib/providers/eurostatTurkiye";
 import { hmrcProvider } from "@/lib/providers/hmrc";
 import type { TradeQuery } from "@/lib/providers/types";
 import { SourceError } from "@/lib/types";
@@ -10,7 +11,7 @@ import { SourceError } from "@/lib/types";
 export async function GET(request: Request) {
   if (process.env.NODE_ENV === "production") return new NextResponse(null, { status: 404 });
   const p = new URL(request.url).searchParams;
-  const provider = [eurostatProvider, hmrcProvider, censusProvider].find((x) => x.key === p.get("source"));
+  const provider = [eurostatProvider, turkiyeProvider, hmrcProvider, censusProvider].find((x) => x.key === p.get("source"));
   const query: TradeQuery = {
     hs6: p.get("hs") ?? "", reporters: [p.get("reporter") ?? ""], partners: p.get("partner") ? [p.get("partner")!] : "all",
     flow: p.get("flow") === "export" ? "export" : "import", freq: p.get("freq") === "M" ? "M" : "A", from: p.get("from") ?? "", to: p.get("to") ?? "",
