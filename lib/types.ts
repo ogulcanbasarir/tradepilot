@@ -94,8 +94,8 @@ export type ErrorKind = "noProduct" | "busy" | "format" | "source";
 
 export class SourceError extends Error {
   kind: ErrorKind;
-  source: SourceId;
-  constructor(kind: ErrorKind, source: SourceId, detail: string) {
+  source: SourceId | "census"; // census henüz ekranda yok, yalnızca lib/providers kullanır
+  constructor(kind: ErrorKind, source: SourceId | "census", detail: string) {
     super(`${source}: ${detail}`);
     this.kind = kind;
     this.source = source;

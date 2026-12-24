@@ -34,6 +34,9 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/market.ts` | Kaynakları birleştirir |
 | `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
 | `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. Ekran henüz kullanmaz |
+| `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister, ekranda henüz yok |
+| `data/census-countries.json` | Census ülke kodlarının ISO karşılığı (Schedule C) |
+| `app/api/providers/` | Kaynakları canlı deneme adresi, yalnızca geliştirme modunda |
 | `lib/http.ts` | Dış kaynaklara giden istekler ve hata türleri |
 | `lib/rateLimit.ts` | Ziyaretçi başına istek sınırı |
 | `db/migrations/` | Veritabanı şeması. Uygulama henüz veritabanına bağlanmaz |
