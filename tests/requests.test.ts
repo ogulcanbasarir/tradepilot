@@ -155,4 +155,5 @@ test("iki API de sınırı aşınca 429 ve bekleme süresi döner", async () => 
     assert.equal(refused.headers.get("retry-after"), "60");
     assert.deepEqual(await refused.json(), { error: "tooMany" });
   }
+  await settle(); // katalog arkada yükleniyor, gerçek ağ geri gelmeden bitmeli
 });

@@ -1,5 +1,7 @@
 // Test verisi. Rakamlar ve tanımlar 24.12.2026'da gerçek kaynaklardan alındı; yalnızca testlerde kullanılır.
 
+import { EU } from "../lib/countries";
+
 // Eurostat, Almanya, 030284. Dizi: 2018-2025 değer (euro) ve 2025 miktar (100 kg).
 const n = null;
 export const DE_BASS: Record<string, [(number | null)[], number | null]> = {
@@ -72,6 +74,36 @@ const Commodity = { Hs6Code: "030284", Hs6Description: BASS };
 export const ukRows = (years: number[], change: Record<string, unknown> = {}) => ({
   value: years.flatMap((Year) => UK[Year].map(([code, NetMass, Value]) => ({ SuppressionIndex: 0, NetMass, Value, Commodity, Date: { Year }, Country: { CountryCodeAlpha: code, CountryName: code }, ...change }))),
 });
+
+// Sahte ağ: hangi sorguların gittiğini de kaydeder. Test bitince gerçek fetch geri konmalıdır.
+export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", date: "Thu, 24 Dec 2026 16:00:00 GMT" } });
+const PAIR = ["VALUE_IN_EUROS", "QUANTITY_IN_100KG"];
+const markets = () => jsonStat({ reporter: EU, partner: ["WORLD", "TR"], product: ["030284"], indicators: PAIR, time: ["2024", "2025"] },
+  ({ reporter, partner, indicators, time }) => {
+    if (indicators !== "VALUE_IN_EUROS") return null;
+    if (partner === "TR") return reporter === "DE" ? DE_BASS.TR[0][time === "2025" ? 7 : 6] : null;
+    return reporter === "DE" ? DE_BASS.WORLD[0][time === "2025" ? 7 : 6] : reporter === "IT" ? (time === "2025" ? 237658694 : 198644412) : null;
+  });
+// AB geneli satırları örnek rakamdır, yalnızca akışı sınar.
+const sources = () => jsonStat({ reporter: ["EU27_2020"], partner: ["INT_EU27_2020", "EXT_EU27_2020", "GR", "TR", "MA"], product: ["030284"], indicators: PAIR, time: ["2024", "2025"] },
+  ({ partner, indicators }) => ({ INT_EU27_2020: 500, EXT_EU27_2020: 500, GR: 500, TR: 400, MA: 100 })[partner]! / (indicators === "VALUE_IN_EUROS" ? 1 : 1000));
+
+type Kind = "detail" | "markets" | "sources" | "month" | "uk";
+export function network(answer: Partial<Record<Kind, () => Response | Promise<Response>>> = {}) {
+  const seen: Kind[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = decodeURIComponent(String(input));
+    const kind: Kind = url.includes("eurostat") ? (url.includes("reporter=EU27_2020") ? "sources" : url.includes("reporter=") ? "detail" : "markets") : url.includes("LastMonth") ? "month" : "uk";
+    seen.push(kind);
+    if (answer[kind]) return answer[kind]!();
+    if (kind === "detail") return json(germanBass());
+    if (kind === "markets") return json(markets());
+    if (kind === "sources") return json(sources());
+    if (kind === "month") return json({ value: [{ LastMonth: 202610 }] });
+    return json(ukRows([2024, 2025]));
+  }) as typeof fetch;
+  return seen;
+}
 
 // Öne çıkan 20 kodun Eurostat'taki resmî tanımları
 export const OFFICIAL: Record<string, string> = {

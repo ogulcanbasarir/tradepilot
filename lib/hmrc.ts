@@ -38,7 +38,7 @@ export function parseRows(body: unknown, hs: string, from: number, to: number): 
   });
 }
 
-async function query(hs: string, from: number, to: number) {
+export async function query(hs: string, from: number, to: number) {
   // FlowTypeId 1: AB'den ithalat, 3: AB dışından ithalat.
   const filter = `MonthId ge ${from}01 and MonthId le ${to}12 and Commodity/Hs6Code eq '${hs}' and (FlowTypeId eq 1 or FlowTypeId eq 3)`;
   const group = "Date/Year,Country/CountryCodeAlpha,Country/CountryName,SuppressionIndex,Commodity/Hs6Code,Commodity/Hs6Description";

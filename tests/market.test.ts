@@ -3,44 +3,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { GET } from "../app/api/market/route";
 import { evaluate } from "../lib/analysis";
-import { EU } from "../lib/countries";
 import { getMarket } from "../lib/market";
 import { SourceError } from "../lib/types";
-import { DE_BASS, germanBass, jsonStat, ukRows } from "./fixtures";
+import { json, network } from "./fixtures";
 
 const real = globalThis.fetch;
 const log = console.error;
 beforeEach(() => { console.error = () => {}; });
 afterEach(() => { globalThis.fetch = real; console.error = log; });
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", date: "Thu, 24 Dec 2026 16:00:00 GMT" } });
-const PAIR = ["VALUE_IN_EUROS", "QUANTITY_IN_100KG"];
-const markets = () => jsonStat({ reporter: EU, partner: ["WORLD", "TR"], product: ["030284"], indicators: PAIR, time: ["2024", "2025"] },
-  ({ reporter, partner, indicators, time }) => {
-    if (indicators !== "VALUE_IN_EUROS") return null;
-    if (partner === "TR") return reporter === "DE" ? DE_BASS.TR[0][time === "2025" ? 7 : 6] : null;
-    return reporter === "DE" ? DE_BASS.WORLD[0][time === "2025" ? 7 : 6] : reporter === "IT" ? (time === "2025" ? 237658694 : 198644412) : null;
-  });
-// AB geneli satırları örnek rakamdır, yalnızca akışı sınar.
-const sources = () => jsonStat({ reporter: ["EU27_2020"], partner: ["INT_EU27_2020", "EXT_EU27_2020", "GR", "TR", "MA"], product: ["030284"], indicators: PAIR, time: ["2024", "2025"] },
-  ({ partner, indicators }) => ({ INT_EU27_2020: 500, EXT_EU27_2020: 500, GR: 500, TR: 400, MA: 100 })[partner]! / (indicators === "VALUE_IN_EUROS" ? 1 : 1000));
-
-type Kind = "detail" | "markets" | "sources" | "month" | "uk";
-function network(answer: Partial<Record<Kind, () => Response | Promise<Response>>> = {}) {
-  const seen: Kind[] = [];
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = decodeURIComponent(String(input));
-    const kind: Kind = url.includes("eurostat") ? (url.includes("reporter=EU27_2020") ? "sources" : url.includes("reporter=") ? "detail" : "markets") : url.includes("LastMonth") ? "month" : "uk";
-    seen.push(kind);
-    if (answer[kind]) return answer[kind]!();
-    if (kind === "detail") return json(germanBass());
-    if (kind === "markets") return json(markets());
-    if (kind === "sources") return json(sources());
-    if (kind === "month") return json({ value: [{ LastMonth: 202610 }] });
-    return json(ukRows([2024, 2025]));
-  }) as typeof fetch;
-  return seen;
-}
 const kindOf = async (work: Promise<unknown>) => work.then(() => "sonuç", (e) => (e instanceof SourceError ? e.kind : "beklenmeyen"));
 const TOO_BIG = { error: [{ status: 413, label: "EXTRACTION_TOO_BIG: The requested extraction is too big" }] };
 

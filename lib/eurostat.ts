@@ -9,8 +9,8 @@ import { SourceError, type Detail, type MarketRow, type Markets, type Sources, t
 
 const API = "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-045409";
 const ONE_DAY = 60 * 60 * 24;
-const VALUE = "VALUE_IN_EUROS";
-const QUANTITY = "QUANTITY_IN_100KG";
+export const VALUE = "VALUE_IN_EUROS";
+export const QUANTITY = "QUANTITY_IN_100KG";
 
 // Eurostat'ın "JSON-stat" biçimi: bütün rakamlar tek bir listede durur,
 // hangi rakamın nerede olduğu id ve size alanlarından hesaplanır.
@@ -74,7 +74,7 @@ export function read(data: JsonStat, where: Record<string, string>): number | nu
   return v;
 }
 
-async function query(params: [string, string][], asked: Record<string, string[]>) {
+export async function query(params: [string, string][], asked: Record<string, string[]>) {
   const url = `${API}?${new URLSearchParams([["format", "JSON"], ["lang", "EN"], ["freq", "A"], ["flow", "1"], ...params])}`;
   const { body, fetched } = await getJson("eurostat", url, ONE_DAY);
   return { data: parseJsonStat(body, { flow: ["1"], ...asked }), fetched };
