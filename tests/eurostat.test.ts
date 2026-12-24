@@ -108,3 +108,19 @@ test("alım: AB'ye satan ülkeler, payda AB içi ve dışının toplamı", () =>
   assert.deepEqual(r.rows.map((x) => [x.code, x.share, x.price]), [["ES", 60, 5], ["TR", 30, 5]]);
   assert.equal(r.price, 5);
 });
+
+test("alım: bir bölümün miktarı bilinmiyorsa AB ortalama fiyatı verilmez, eksik miktar sıfır sayılmaz", () => {
+  const build = (missing: "kg" | "all") => {
+    const values: Record<string, number> = { INT_EU27_2020: 600, EXT_EU27_2020: 400, ...(missing === "kg" ? { ES: 600 } : {}), TR: 400 };
+    const body = jsonStat({ reporter: ["EU27_2020"], partner: ["INT_EU27_2020", "EXT_EU27_2020", "ES", "TR"], product: ["030284"], indicators: pair, time: ["2024", "2025"] },
+      ({ partner, indicators }) => {
+        if (partner === "INT_EU27_2020" && (missing === "all" || indicators !== "VALUE_IN_EUROS")) return null;
+        return values[partner] === undefined ? null : indicators === "VALUE_IN_EUROS" ? values[partner] : values[partner] / 500;
+      });
+    return buildSources(parseJsonStat(body, { product: ["030284"], reporter: ["EU27_2020"], indicators: pair }), "030284", TODAY);
+  };
+  assert.equal(build("kg").total, 1000);
+  assert.equal(build("kg").price, null); // eskiden 12,5 çıkıyordu; ülke satırlarına göre doğrusu 5
+  assert.deepEqual(build("kg").rows.map((r) => r.price), [5, 5]);
+  assert.equal(build("all").price, 5); // AB içi alım hiç yoksa kalan bölümün fiyatı doğrudur
+});

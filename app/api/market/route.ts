@@ -3,12 +3,17 @@ import { NextResponse } from "next/server";
 import { MARKETS } from "@/lib/countries";
 import { checkHs } from "@/lib/hs";
 import { getMarket } from "@/lib/market";
+import { createLimit, tooMany } from "@/lib/rateLimit";
 import { tariffOf } from "@/lib/tariff";
 import { SourceError, type ErrorKind } from "@/lib/types";
 
 const STATUS: Record<ErrorKind, number> = { noProduct: 404, busy: 503, format: 502, source: 502 };
 
+const limit = createLimit(60);
+
 export async function GET(request: Request) {
+  const refused = tooMany(limit, request);
+  if (refused) return refused;
   const params = new URL(request.url).searchParams;
   const hs = params.get("hs") ?? "";
   const country = params.get("country") ?? "";

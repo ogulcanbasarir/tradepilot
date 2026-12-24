@@ -3,7 +3,46 @@ import { SourceError, type SourceId } from "./types";
 
 export type Reply = { body: unknown; fetched: string };
 
+// HMRC dakikada 60 istek kabul eder. "Çok fazla istek" (429) derse bir süre ona yeni istek gönderilmez,
+// yoksa her deneme engeli uzatır. Eurostat bu kurala bağlı değildir.
+export const PAUSE = 60_000;
+const LONGEST_PAUSE = 10 * 60_000;
+
+// Sayfaların kodu ayrı ayrı yüklenebildiği için durum, sunucunun ortak alanında tutulur.
+type State = { pausedUntil: number; answered: Map<string, number> };
+const shared = globalThis as typeof globalThis & { tradepilotHttp?: State };
+const state = (shared.tradepilotHttp ??= { pausedUntil: 0, answered: new Map() });
+
+// Kaynak ne kadar beklenmesini istediğini yazdıysa ona uyulur (saniye veya tarih), yazmadıysa bir dakika beklenir.
+export function pauseOf(retryAfter: string | null, now: number): number {
+  const asked = retryAfter === null ? NaN : /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - now;
+  return Number.isNaN(asked) ? PAUSE : Math.min(Math.max(asked, PAUSE), LONGEST_PAUSE);
+}
+
+// Aynı anda en fazla `limit` iş yürütür. Biri hata verirse sıradakiler hiç başlatılmaz.
+export async function inTurn<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0, failed = false;
+  await Promise.all(Array.from({ length: limit }, async () => {
+    while (!failed && next < items.length) {
+      const at = next++;
+      try {
+        results[at] = await work(items[at]);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }));
+  return results;
+}
+
 export async function getJson(source: SourceId, url: string, revalidate: number): Promise<Reply> {
+  const now = Date.now();
+  // Bekleme sırasında yalnızca cevabı zaten saklanmış olan sorular geçer, onlar kaynağa gitmez.
+  if (source === "hmrc" && now < state.pausedUntil && now >= (state.answered.get(url) ?? 0)) {
+    throw new SourceError("busy", source, "istek sınırı doldu, bekleniyor");
+  }
   let res: Response;
   try {
     // Aynı soru süresi dolana kadar tekrar sorulmaz, saklanan cevap kullanılır.
@@ -18,6 +57,9 @@ export async function getJson(source: SourceId, url: string, revalidate: number)
     if (source === "eurostat" && res.status === 413 && text.includes("EXTRACTION_TOO_BIG")) {
       throw new SourceError("noProduct", source, "ürün kodu tanınmadı");
     }
+    if (source === "hmrc" && res.status === 429) {
+      state.pausedUntil = Math.max(state.pausedUntil, Date.now() + pauseOf(res.headers.get("retry-after"), Date.now()));
+    }
     throw new SourceError(res.status === 429 ? "busy" : "source", source, `HTTP ${res.status}`);
   }
   let body: unknown;
@@ -26,8 +68,13 @@ export async function getJson(source: SourceId, url: string, revalidate: number)
   } catch {
     throw new SourceError("format", source, "cevap JSON değil");
   }
-  const sent = new Date(res.headers.get("date") ?? "");
-  return { body, fetched: (Number.isNaN(sent.getTime()) ? new Date() : sent).toISOString() };
+  const date = new Date(res.headers.get("date") ?? "");
+  const sent = Number.isNaN(date.getTime()) ? new Date(now) : date;
+  if (source === "hmrc") {
+    if (state.answered.size > 5000) for (const [key, until] of state.answered) if (until <= now) state.answered.delete(key);
+    state.answered.set(url, sent.getTime() + revalidate * 1000);
+  }
+  return { body, fetched: sent.toISOString() };
 }
 
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

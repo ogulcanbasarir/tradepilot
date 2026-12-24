@@ -192,7 +192,9 @@ export function buildSources(data: JsonStat, hs: string, today: Date): Side<Sour
     const v = value(code, year);
     return v === null ? [] : [{ value: v, tonnes: tonnesOf(v, kg(code, year)) }];
   });
-  const allKg = PARTS.reduce((sum, p) => sum + (kg(p, year) ?? 0), 0);
+  // Değeri olan bir bölümün miktarı bilinmiyorsa toplam miktar da bilinmez, ortalama fiyat hesaplanmaz.
+  const kgs = PARTS.filter((p) => value(p, year) !== null).map((p) => kg(p, year));
+  const allKg = kgs.reduce<number | null>((sum, q) => (sum === null || q === null ? null : sum + q), 0);
   return { year, total, price: averagePrice(total, allKg, known).price, rows, description };
 }
 

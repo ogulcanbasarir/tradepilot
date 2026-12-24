@@ -2,7 +2,7 @@
 // Türkçe adlar Türk Gümrük Tarife Cetveli'nden (lib/tariff.ts), İngilizce adlar HMRC'den gelir.
 import { getLatestMonth, lastFullYear } from "./hmrc";
 import { checkHs, matchesOfficial } from "./hs";
-import { getJson, isObject } from "./http";
+import { getJson, inTurn, isObject, PAUSE } from "./http";
 import { EVERYDAY, plain, PRODUCTS, sectorOf, shortName, type Product, type Sector } from "./products";
 import { tariffCodes, tariffName, tariffPath, withoutExclusions } from "./tariff";
 import { SourceError } from "./types";
@@ -12,7 +12,7 @@ const ONE_WEEK = 60 * 60 * 24 * 7;
 
 // words: aranabilen kelimeler ve uzaklıkları. Küçük sayı, kelimenin ürünü daha doğrudan anlattığını gösterir.
 type Item = Product & { words: Map<string, number> };
-let ready: Promise<Item[]> | null = null;
+const AT_ONCE = 3; // HMRC'ye aynı anda giden en fazla istek
 
 // Adres ve filtre dışındaki satırlar ("03----" gibi gizlenmiş kayıtlar dahil) atlanır.
 async function rows(path: string, apply: string): Promise<Record<string, unknown>[]> {
@@ -28,8 +28,8 @@ async function rows(path: string, apply: string): Promise<Record<string, unknown
 async function tradedCodes(): Promise<Set<string> | null> {
   try {
     const year = lastFullYear(await getLatestMonth());
-    const parts = await Promise.all([..."0123456789"].map((digit) =>
-      rows("OTS", `filter(MonthId ge ${year}01 and MonthId le ${year}12 and startswith(Commodity/Hs6Code,'${digit}'))/groupby((Commodity/Hs6Code))`)));
+    const parts = await inTurn([..."0123456789"], AT_ONCE, (digit) =>
+      rows("OTS", `filter(MonthId ge ${year}01 and MonthId le ${year}12 and startswith(Commodity/Hs6Code,'${digit}'))/groupby((Commodity/Hs6Code))`));
     const codes = new Set(parts.flat().map((r) => (isObject(r.Commodity) ? String(r.Commodity.Hs6Code) : "")).filter((hs) => checkHs(hs) === "ok"));
     return codes.size ? codes : null;
   } catch (error) {
@@ -97,16 +97,13 @@ export function buildCatalog(list: CatalogRow[], traded: Set<string> | null): It
   });
 }
 
-async function load(): Promise<Item[]> {
+async function englishNames(): Promise<CatalogRow[]> {
   // Liste büyük olduğu için kodun ilk hanesine göre on parçada alınır.
-  const [parts, traded] = await Promise.all([
-    Promise.all([..."0123456789"].map((digit) =>
-      rows("Commodity", `filter(startswith(Hs6Code,'${digit}'))/groupby((Hs6Code,Hs6Description,Hs4Description))`))),
-    tradedCodes(),
-  ]);
+  const parts = await inTurn([..."0123456789"], AT_ONCE, (digit) =>
+    rows("Commodity", `filter(startswith(Hs6Code,'${digit}'))/groupby((Hs6Code,Hs6Description,Hs4Description))`));
   const list = parts.flat().map((r) => ({ hs: String(r.Hs6Code), description: String(r.Hs6Description ?? ""), heading: String(r.Hs4Description ?? "") }));
   if (!list.length) throw new SourceError("format", "hmrc", "ürün listesi boş geldi");
-  return buildCatalog(list, traded);
+  return list;
 }
 
 // Ekler ve ünsüz yumuşaması yüzünden değişen biçimler: levrek/levreği, dolap/dolabı, shoes/shoe.
@@ -153,12 +150,50 @@ export function searchItems(items: Item[], text: string, sector: Sector | ""): P
     .map(({ p: { words: _, ...product } }) => product);
 }
 
-export async function searchCatalog(text: string, sector: Sector | ""): Promise<Product[]> {
-  ready ??= load().catch((error) => {
-    ready = null; // bir sonraki aramada yeniden denenir
-    // Türkçe ad ve kodlar bizde kayıtlı olduğu için HMRC cevap vermese de arama çalışır.
-    console.error("İngilizce ürün adları alınamadı:", error);
-    return buildCatalog([], null);
-  });
-  return searchItems(await ready, text, sector);
+// Katalog iki adımda kurulur: önce İngilizce adlar, sonra "son yıl ticareti var mı" işaretleri.
+// Eksik kalan adım en erken bir dakika sonra yeniden denenir; arama bu sırada eldeki listeyle çalışır.
+export function createCatalog() {
+  let list: CatalogRow[] | null = null;
+  let items: Item[] | null = null;
+  let complete = false;
+  let retryAt = 0;
+  let loading: Promise<void> | null = null; // adların gelmesi
+  let busy = false; // iki adımdan biri sürüyor
+
+  async function load(): Promise<void> {
+    if (!list) {
+      try {
+        list = await englishNames();
+        items = buildCatalog(list, null);
+      } catch (error) {
+        // Türkçe ad ve kodlar bizde kayıtlı olduğu için HMRC cevap vermese de arama çalışır.
+        console.error("İngilizce ürün adları alınamadı:", error);
+        items ??= buildCatalog([], null);
+        retryAt = Date.now() + PAUSE;
+        busy = false;
+        return;
+      }
+    }
+    void marks(list);
+  }
+
+  async function marks(names: CatalogRow[]): Promise<void> {
+    const traded = await tradedCodes();
+    if (traded) {
+      items = buildCatalog(names, traded);
+      complete = true;
+    } else retryAt = Date.now() + PAUSE;
+    busy = false;
+  }
+
+  return async (text: string, sector: Sector | ""): Promise<Product[]> => {
+    if (!complete && !busy && Date.now() >= retryAt) {
+      busy = true;
+      loading = load();
+    }
+    if (!items) await loading;
+    return searchItems(items ?? [], text, sector);
+  };
 }
+
+export const searchCatalog = createCatalog();

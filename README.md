@@ -34,6 +34,8 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/market.ts` | Kaynakları birleştirir |
 | `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
 | `lib/http.ts` | Dış kaynaklara giden istekler ve hata türleri |
+| `lib/rateLimit.ts` | Ziyaretçi başına istek sınırı |
+| `db/migrations/` | Veritabanı şeması. Uygulama henüz veritabanına bağlanmaz |
 | `lib/calc.ts` | Bütün hesaplar |
 | `lib/hs.ts` | HS kodu, ürün formu ve tanım kontrolleri |
 | `tests/` | Otomatik testler |
