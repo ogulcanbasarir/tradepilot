@@ -1,16 +1,50 @@
 // Veri kaynaklarının ortak biçimi. Yeni bir kaynak eklenince o da verisini bu biçime çevirir.
 export type Currency = "€" | "£";
 export type SourceId = "eurostat" | "hmrc";
+export type Mode = "sell" | "buy";
 
 export type Supplier = {
   code: string;
   value: number; // ülkenin kendi para birimi: euro veya sterlin
   tonnes: number | null; // null: kaynakta miktar yok (sıfır değil)
   price: number | null; // kilo başına
-  share: number | null; // yüzde
+  share: number | null; // yüzde, payda: seçilen ülkenin bu üründeki toplam ithalatı
   change: number | null; // önceki yıla göre yüzde
+  values: (number | null)[]; // series ile aynı yıllar
+  prices: (number | null)[]; // series ile aynı yıllar
 };
-export type Importer = { code: string; value: number; change: number | null; currency: Currency };
+
+export type YearPoint = {
+  year: number;
+  total: number | null;
+  tonnes: number | null; // miktarı bilinmeyen pay yüksekse null
+  price: number | null; // o yılın ortalama kilo fiyatı
+  fromTR: number | null;
+};
+
+// Satış modu: aynı ürünün bütün pazarları ve Türkiye'nin oradaki yeri
+export type MarketRow = {
+  code: string;
+  currency: Currency;
+  value: number;
+  change: number | null;
+  annual: number | null; // birkaç yıllık ortalama değişim, yüzde
+  share: number | null; // AB ülkelerinin toplam ithalatı içindeki pay
+  shareTR: number | null; // payda: o ülkenin toplam ithalatı
+  priceTR: number | null;
+};
+export type Markets = { year: number | null; total: number | null; rows: MarketRow[]; withoutData: string[] };
+
+// Alım modu: bu ürünü bütün AB'ye satan ülkeler
+export type SourceRow = {
+  code: string;
+  value: number; // euro
+  share: number | null; // payda: AB'nin toplam ithalatı (AB içi alımlar dahil)
+  change: number | null;
+  price: number | null;
+  shareHere: number | null; // seçilen ülkenin ithalatındaki payı; kayıt yoksa null
+};
+export type Sources = { year: number | null; total: number | null; price: number | null; rows: SourceRow[] };
 
 // Ekranda gösterilen veri uyarıları
 export type Warning =
@@ -33,7 +67,7 @@ export type Detail = {
   value: number | null;
   change: number | null;
   price: number | null;
-  series: { year: number; total: number | null; fromTR: number | null }[];
+  series: YearPoint[];
   suppliers: Supplier[];
   warnings: Warning[];
   updated: string | null; // kaynağın bildirdiği son güncelleme
@@ -45,10 +79,11 @@ export type Detail = {
 export type Tariff = { date: string; name: string | null; text: string | null };
 
 export type Market = Detail & {
+  mode: Mode;
   hs: string;
   country: string;
-  importers: Importer[];
-  importersYear: number | null;
+  markets: Markets | null; // yalnızca satış modunda istenir
+  sources: Sources | null; // yalnızca alım modunda istenir
   tariff: Tariff;
   missing: SourceId[]; // şu an ulaşılamayan yan kaynaklar
 };

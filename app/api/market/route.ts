@@ -1,4 +1,4 @@
-// Ekran, veriyi bu adresten ister: /api/market?hs=030284&country=DE
+// Ekran, veriyi bu adresten ister: /api/market?hs=030284&country=DE&mode=sell
 import { NextResponse } from "next/server";
 import { MARKETS } from "@/lib/countries";
 import { checkHs } from "@/lib/hs";
@@ -12,13 +12,14 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const hs = params.get("hs") ?? "";
   const country = params.get("country") ?? "";
+  const mode = params.get("mode") ?? "sell";
 
   // Dışarıdan gelen bilgi önce kontrol edilir, yanlışsa kaynağa hiç gidilmez.
   const check = checkHs(hs);
-  if (check === "format" || !MARKETS.includes(country)) return NextResponse.json({ error: "badRequest" }, { status: 400 });
+  if (check === "format" || !MARKETS.includes(country) || (mode !== "sell" && mode !== "buy")) return NextResponse.json({ error: "badRequest" }, { status: 400 });
   if (check === "unsupported") return NextResponse.json({ error: "unsupported" }, { status: 400 });
   try {
-    return NextResponse.json(await getMarket(hs, country));
+    return NextResponse.json(await getMarket(hs, country, mode));
   } catch (error) {
     if (error instanceof SourceError) {
       if (error.kind !== "noProduct") console.error("Kaynak hatası:", error.message);

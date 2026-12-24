@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { averagePrice, cheapestSupplier, checkRows, checkSeries, growth, hundredKgToKg, isCountry, isProvisional, pickYear, pricePerKg, rankOf, shareOf, tonnesOf, topSupplier } from "../lib/calc";
+import { averagePrice, cheapestSupplier, checkRows, checkSeries, growth, hundredKgToKg, isCountry, isProvisional, pickYear, pricePerKg, rankOf, shareOf, tonnesOf, topSupplier, trendOf } from "../lib/calc";
 import type { Supplier } from "../lib/types";
 
-const row = (code: string, value: number, more: Partial<Supplier> = {}): Supplier => ({ code, value, tonnes: 1, price: 1, share: value, change: null, ...more });
+const row = (code: string, value: number, more: Partial<Supplier> = {}): Supplier => ({ code, value, tonnes: 1, price: 1, share: value, change: null, values: [], prices: [], ...more });
 
 test("yıllık değişim: önceki yıl yoksa veya sıfırsa hesaplanmaz", () => {
   assert.equal(growth(150, 100), 50);
@@ -81,4 +81,14 @@ test("ülkelerin çoğu yayımlamadan yeni yıla geçilmez", () => {
   assert.equal(pickYear([2024, 2025, 2026], count({ 2024: 27, 2025: 27, 2026: 3 })), 2025);
   assert.equal(pickYear([2024, 2025, 2026], count({ 2024: 27, 2025: 27, 2026: 25 })), 2026);
   assert.equal(pickYear([2024, 2025], count({})), null);
+});
+
+test("eğilim: en çok 5, en az 3 yıllık aralıkla bileşik ortalama", () => {
+  const points = (...v: (number | null)[]) => v.map((value, i) => ({ year: 2018 + i, value }));
+  const t = trendOf(points(1, 9, 100, 110, 121, 133.1, 146.41, 161.051))!;
+  assert.deepEqual([t.from, t.to, t.ups, t.steps], [2020, 2025, 5, 5]);
+  assert.equal(t.annual.toFixed(6), "10.000000");
+  assert.equal(trendOf(points(100, 110, 121)), null); // yalnızca 2 yıllık aralık
+  assert.equal(trendOf(points(100, 110, 121, 133, null)), null); // son yıl yok
+  assert.deepEqual([trendOf(points(100, null, 90, 80))!.ups, trendOf(points(100, null, 90, 80))!.steps], [0, 1]); // boş yıl sayılmaz
 });

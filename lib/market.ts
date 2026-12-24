@@ -1,57 +1,67 @@
-// Kaynakları birleştirir: seçilen ülkeye göre doğru kaynağa gider, ülkeler listesini tamamlar.
-import { growth } from "./calc";
-import { getEurostatDetail, getEurostatImporters, type EuImporters } from "./eurostat";
-import { getUkDetail, getUkTotals } from "./hmrc";
+// Kaynakları birleştirir. Seçilen ülkenin ithalatı iki modda da gerekir; yanına satışta diğer pazarlar,
+// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir.
+import { shareOf } from "./calc";
+import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eurostat";
+import { getUkDetail, ukMarketRow } from "./hmrc";
 import { descriptionsAgree } from "./hs";
 import { tariffOf } from "./tariff";
-import { SourceError, type Detail, type Importer, type Market, type SourceId } from "./types";
+import { SourceError, type Detail, type Market, type Markets, type Mode, type SourceId, type Sources } from "./types";
 
-export function combine(hs: string, country: string, detail: Detail, eu: EuImporters | null, uk: Map<number, number> | null, missing: SourceId[]): Market {
-  const year = eu?.year ?? null;
+type Side = { description: string; markets: Markets | null; sources: Sources | null };
+
+export function combine(hs: string, country: string, mode: Mode, detail: Detail, side: Side | null, uk: Detail | null, missing: SourceId[]): Market {
   const warnings = [...detail.warnings];
+  const year = side?.markets?.year ?? side?.sources?.year ?? null;
   if (detail.year !== null && year !== null && detail.year < year) warnings.push({ type: "staleYear", year: detail.year, latest: year });
-  if (eu?.withoutData.length) warnings.push({ type: "importersIncomplete", codes: eu.withoutData });
-  if (eu && detail.source === "hmrc" && !descriptionsAgree(eu.description, detail.description)) warnings.push({ type: "descriptionMismatch" });
+  if (side?.markets?.withoutData.length) warnings.push({ type: "importersIncomplete", codes: side.markets.withoutData });
+  if (side && detail.source === "hmrc" && !descriptionsAgree(side.description, detail.description)) warnings.push({ type: "descriptionMismatch" });
 
-  // Birleşik Krallık satırı ancak aynı yılın tam verisi varsa eklenir.
-  const ukYear = year ?? detail.year;
-  const ukValue = ukYear === null ? undefined : uk?.get(ukYear);
-  const ukRow: Importer[] = ukYear !== null && ukValue !== undefined
-    ? [{ code: "GB", value: ukValue, change: growth(ukValue, uk?.get(ukYear - 1) ?? null), currency: "£" }]
-    : [];
-  return {
-    ...detail, hs, country, missing, warnings,
-    description: eu?.description || detail.description,
-    importers: [...(eu?.importers ?? []), ...ukRow],
-    importersYear: ukYear,
-    tariff: tariffOf(hs),
+  // Eurostat cevap vermezse Birleşik Krallık satırı tek başına da gösterilir.
+  let markets = side?.markets ?? null;
+  const ukYear = markets?.year ?? uk?.year ?? null;
+  const ukRow = mode === "sell" && uk && ukYear !== null ? ukMarketRow(uk, ukYear) : null;
+  if (ukRow) markets = { ...(markets ?? { total: null, rows: [], withoutData: [] }), year: ukYear, rows: [...(markets?.rows ?? []), ukRow] };
+
+  // Seçilen ülkedeki pay, AB geneliyle yalnızca aynı yılda karşılaştırılır.
+  const here = new Map(detail.suppliers.map((s) => [s.code, s.value]));
+  const sources = side?.sources && {
+    ...side.sources,
+    rows: side.sources.rows.map((r) => ({ ...r, shareHere: detail.year === side.sources!.year ? shareOf(here.get(r.code) ?? null, detail.value) : null })),
   };
+  return { ...detail, mode, hs, country, missing, warnings, markets, sources: sources ?? null, description: side?.description || detail.description, tariff: tariffOf(hs) };
 }
 
-export async function getMarket(hs: string, country: string): Promise<Market> {
+async function getSide(hs: string, mode: Mode): Promise<Side> {
+  if (mode === "buy") {
+    const { description, ...sources } = await getEurostatSources(hs);
+    return { description, markets: null, sources };
+  }
+  const { description, ...markets } = await getEurostatMarkets(hs);
+  return { description, markets, sources: null };
+}
+
+export async function getMarket(hs: string, country: string, mode: Mode): Promise<Market> {
   const isUk = country === "GB";
   // Yan kaynak cevap vermezse sayfa yine açılır, ekranda eksik olduğu yazılır.
-  const [detail, eu, uk] = await Promise.allSettled([
+  const [detail, side, uk] = await Promise.allSettled([
     isUk ? getUkDetail(hs) : getEurostatDetail(hs, country),
-    getEurostatImporters(hs),
-    isUk ? Promise.resolve(null) : getUkTotals(hs),
+    getSide(hs, mode),
+    !isUk && mode === "sell" ? getUkDetail(hs) : Promise.resolve(null),
   ]);
   if (detail.status === "rejected") throw detail.reason;
 
-  const unknown = eu.status === "rejected" && eu.reason instanceof SourceError && eu.reason.kind === "noProduct";
-  if (unknown && detail.value.year === null) throw eu.reason;
+  const unknown = side.status === "rejected" && side.reason instanceof SourceError && side.reason.kind === "noProduct";
+  if (unknown && detail.value.year === null) throw side.reason;
 
   const missing: SourceId[] = [];
-  if (eu.status === "rejected" && !unknown) {
-    console.error("Yan kaynak hatası:", eu.reason);
+  if (side.status === "rejected" && !unknown) {
+    console.error("Yan kaynak hatası:", side.reason);
     missing.push("eurostat");
   }
   if (uk.status === "rejected") {
     console.error("Yan kaynak hatası:", uk.reason);
     missing.push("hmrc");
   }
-  const ukTotals = isUk
-    ? new Map(detail.value.series.flatMap((s) => (s.total === null ? [] : [[s.year, s.total] as [number, number]])))
-    : uk.status === "fulfilled" ? uk.value : null;
-  return combine(hs, country, detail.value, eu.status === "fulfilled" ? eu.value : null, ukTotals, missing);
+  const ukDetail = isUk ? detail.value : uk.status === "fulfilled" ? uk.value : null;
+  return combine(hs, country, mode, detail.value, side.status === "fulfilled" ? side.value : null, ukDetail, missing);
 }

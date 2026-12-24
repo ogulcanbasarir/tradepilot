@@ -1,0 +1,202 @@
+"use client";
+// Seçilen ürün ve ülkenin sonuçları. Satış ve alım modları farklı tablo, grafik ve değerlendirme gösterir.
+import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
+import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
+import { countryName } from "@/lib/countries";
+import { formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
+import { findingText, summaryOf } from "@/lib/summary";
+import type { Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
+import DataTable, { type Column } from "./DataTable";
+import LineChart, { type Line } from "./LineChart";
+
+export default function Results({ market, lang, onCountry }: { market: Market; lang: Lang; onCountry: (c: string) => void }) {
+  const t = TEXT[lang];
+  const f = formatters(lang);
+  const { year, suppliers, currency, series, markets, sources } = market;
+  const buy = market.mode === "buy";
+  const name = (code: string) => countryName(code, lang);
+  const here = name(market.country);
+  const sourceLine = t.source(market.source, market.latestMonth ? f.month(market.latestMonth) : market.updated && f.date(market.updated), f.date(market.fetched), year);
+  const eurostatLine = t.source("eurostat", market.source === "eurostat" && market.updated ? f.date(market.updated) : null, f.date(market.fetched), markets?.year ?? sources?.year ?? null);
+
+  const country = <R extends { code: string }>(): Column<R> => ({ name: t.country, sort: (r) => name(r.code), text: (r) => name(r.code) });
+
+  const marketTable = markets && markets.year !== null && markets.rows.length > 0 && (
+    <>
+      <DataTable<MarketRow>
+        t={t} lang={lang} title={t.markets(markets.year)} rows={markets.rows} selected={market.country} onPick={onCountry} footer={eurostatLine}
+        notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : [])]}
+        columns={[
+          country(),
+          // Sterlin satırı euro sıralamasına girmez, sona kalır.
+          { name: t.value("€"), sort: (r) => (r.currency === "€" ? r.value : null), text: (r) => `${f.million(r.value)}${r.currency === "£" ? " £" : ""}` },
+          { name: t.yearChange(markets.year), sort: (r) => r.change, text: (r) => f.change(r.change), red: (r) => (r.change ?? 0) < 0 },
+          { name: t.annual, sort: (r) => r.annual, text: (r) => f.change(r.annual), red: (r) => (r.annual ?? 0) < 0 },
+          { name: t.shareEU, sort: (r) => r.share, text: (r) => f.share(r.share) },
+          { name: t.shareTRshort, sort: (r) => r.shareTR, text: (r) => f.share(r.shareTR) },
+          { name: t.priceTRshort, sort: (r) => (r.currency === "€" ? r.priceTR : null), text: (r) => (r.priceTR === null ? "-" : `${f.price(r.priceTR)} ${r.currency}`) },
+        ]}
+      />
+    </>
+  );
+  const sourceTable = sources && sources.year !== null && sources.rows.length > 0 && (
+    <DataTable<SourceRow>
+      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here)]}
+      columns={[
+        country(),
+        { name: t.value("€"), sort: (r) => r.value, text: (r) => f.million(r.value) },
+        { name: t.priceEU, sort: (r) => r.price, text: (r) => f.price(r.price) },
+        { name: t.shareEUsupply, sort: (r) => r.share, text: (r) => f.share(r.share) },
+        { name: t.yearChange(sources.year), sort: (r) => r.change, text: (r) => f.change(r.change), red: (r) => (r.change ?? 0) < 0 },
+        { name: t.shareHere(here), sort: (r) => r.shareHere, text: (r) => f.share(r.shareHere) },
+      ]}
+    />
+  );
+  const side = (
+    <>
+      {buy ? sourceTable : marketTable}
+      {market.missing.map((id) => <p key={id} className="muted note">{t.missing[id]}</p>)}
+    </>
+  );
+
+  if (year === null || market.value === null) {
+    return (
+      <>
+        <p className="message">{markets?.rows.length || sources?.rows.length || market.missing.length ? t.noData : t.noDataAnywhere}</p>
+        <div className="stack">{side}</div>
+      </>
+    );
+  }
+
+  const turkiye = suppliers.find((s) => s.code === "TR");
+  const rank = rankOf(suppliers, "TR");
+  const top = topSupplier(suppliers);
+  const cheapest = cheapestSupplier(suppliers);
+  const years = series.map((s) => s.year);
+  const findings = evaluate(market);
+
+  const say = (w: Warning): string => {
+    switch (w.type) {
+      case "staleYear": return t.staleYear(w.year, w.latest);
+      case "provisional": return t.provisional(w.year);
+      case "seriesStart": return t.seriesStart(w.year);
+      case "sumMismatch": return t.sumMismatch(f.pct(w.percent));
+      case "hiddenQuantity": return t.hiddenQuantity;
+      case "priceCoverage": return t.priceCoverage(f.pct(w.percent));
+      case "unspecified": return t.unspecified(f.pct(w.percent));
+      case "importersIncomplete": return t.importersIncomplete(w.codes.map(name).join(", "), markets?.year ?? year);
+      case "descriptionMismatch": return t.descriptionMismatch;
+    }
+  };
+
+  // ad, değer, kısa not, açıklama
+  const facts: [string, string, string?, string?][] = [
+    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`],
+    [t.against(year - 1), f.change(market.change)],
+    ...(buy
+      ? ([
+          [t.topSupplier, top ? name(top.code) : "-", top ? f.share(top.share) : undefined],
+          [t.lowPrice, f.perKg(cheapest?.price ?? null, currency), cheapest ? `${name(cheapest.code)}, ${t.lowPriceNote}` : undefined],
+        ] as [string, string, string?, string?][])
+      : ([
+          [t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
+          ...(turkiye ? [[t.priceTR, f.perKg(turkiye.price, currency)]] : []),
+        ] as [string, string, string?, string?][])),
+    [t.avgPrice, f.perKg(market.price, currency)],
+  ];
+
+  // Satışta rakiplerin payı, alımda tedarikçilerin fiyatı çizilir. Türkiye ilk sıralarda değilse de satışta eklenir.
+  const leaders = suppliers.filter((s) => isCountry(s.code)).slice(0, 5);
+  const shown = buy || !turkiye || leaders.includes(turkiye) ? leaders : [...leaders.slice(0, 4), turkiye];
+  const detailLines: Line[] = shown.map((s) => ({
+    code: s.code, name: name(s.code),
+    values: s.values.map((v, i) => {
+      const part = shareOf(v, series[i].total);
+      // Çok küçük sevkiyatın kilo fiyatı yanıltır, payı %1'in altındaki yıllar çizilmez.
+      return !buy ? part : part !== null && part >= RULES.minShare ? s.prices[i] : null;
+    }),
+  }));
+  const million = (v: number | null) => (v === null ? null : v / 1e6);
+  const totalLines: Line[] = [
+    { code: "total", name: t.total, values: series.map((s) => million(s.total)) },
+    ...(!buy && series.some((s) => s.fromTR !== null) ? [{ code: "TR", name: t.fromTR, values: series.map((s) => million(s.fromTR)) }] : []),
+  ];
+
+  const base: Column<Supplier>[] = [
+    country(),
+    { name: t.value(currency), sort: (s) => s.value, text: (s) => f.million(s.value) },
+    { name: t.tonnes, sort: (s) => s.tonnes, text: (s) => (s.tonnes === null ? "-" : f.num(s.tonnes, s.tonnes < 1 ? 3 : 0)) },
+    { name: `${currency}/kg`, sort: (s) => s.price, text: (s) => f.price(s.price) },
+  ];
+  const share: Column<Supplier> = { name: t.share, sort: (s) => s.share, text: (s) => f.share(s.share) };
+  const change: Column<Supplier> = { name: t.yearChange(year), sort: (s) => s.change, text: (s) => f.change(s.change), red: (s) => (s.change ?? 0) < 0 };
+  const points = (s: Supplier) => {
+    const before = shareBefore(market, s.code);
+    return s.share === null || before === null ? null : s.share - before;
+  };
+  const versus = (s: Supplier, price: number | null | undefined) => (s.price === null || !price || !isCountry(s.code) ? null : percentDiff(s.price, price));
+  const count = (s: Supplier) => s.values.slice(-RULES.regularYears).filter((v) => v !== null && v > 0).length;
+  const length = Math.min(RULES.regularYears, years.length);
+
+  return (
+    <>
+      <section className="summary">
+        <h2>{buy ? t.buyTitle(here) : t.sellTitle(here)}</h2>
+        {summaryOf(market, lang).map((line) => <p key={line}>{line}</p>)}
+        <p className="muted">
+          {t.period(year)} <a href={SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
+        </p>
+      </section>
+      <dl>
+        {facts.map(([label, value, note, explain]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value} {note && <small>{note}</small>}</dd>
+            {explain && <dd className="explain">{explain}</dd>}
+          </div>
+        ))}
+      </dl>
+      {market.warnings.length > 0 && (
+        <ul className="warnings">
+          {market.warnings.map((w) => <li key={w.type}>{say(w)}</li>)}
+        </ul>
+      )}
+      <div className="stack">
+        {findings.length > 0 && (
+          <section>
+            <div className="section-head"><h2>{buy ? t.evaluationBuy : t.evaluationSell(here)}</h2></div>
+            <ul className="findings">
+              {findings.map((x) => {
+                const { title, text } = findingText(x, market, lang);
+                return <li key={x.type}><span className={x.verdict}>{t.verdict[x.verdict]}</span><b>{title}</b><p>{text}</p></li>;
+              })}
+            </ul>
+            <details>
+              <summary>{t.rulesTitle}</summary>
+              <ul className="rules">{(buy ? t.rulesBuy : t.rulesSell).map((r) => <li key={r}>{r}</li>)}</ul>
+            </details>
+          </section>
+        )}
+        <div className="charts">
+          <LineChart t={t} title={t.trend(here, currency)} years={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
+          {detailLines.length > 0 && (buy
+            ? <LineChart t={t} title={t.priceChart(currency)} note={t.priceChartNote} years={years} lines={detailLines} text={f.price} tick={f.num} />
+            : <LineChart t={t} title={t.shareChart} note={t.shareChartNote(here)} years={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
+        </div>
+        {suppliers.length ? (
+          <DataTable<Supplier>
+            key={market.mode}
+            t={t} lang={lang} title={buy ? t.options(year) : t.rivals(year)} rows={suppliers} footer={sourceLine}
+            notes={[t.shareBase(here), `${t.notCompanies} ${t.partner[market.source]}`, t.dash]}
+            columns={buy
+              ? [...base, { name: t.versusAverage, sort: (s) => versus(s, market.price), text: (s) => f.change(versus(s, market.price)) }, share, change,
+                 { name: t.regularColumn, sort: count, text: (s) => (isRegular(s) === null && length < RULES.regularYears ? `${count(s)}/${length}` : `${count(s)}/${RULES.regularYears}`) }]
+              : [...base, { name: t.versusTR, sort: (s) => (s.code === "TR" ? null : versus(s, turkiye?.price)), text: (s) => (s.code === "TR" ? "-" : f.change(versus(s, turkiye?.price))) }, share,
+                 { name: t.pointsColumn, sort: points, text: (s) => { const p = points(s); return p === null ? "-" : Math.abs(p) < 0.05 ? f.num(0, 1) : `${p > 0 ? "+" : ""}${f.num(p, 1)}`; }, red: (s) => (points(s) ?? 0) < -0.05 }, change]}
+          />
+        ) : <p className="message">{t.noData}</p>}
+        {side}
+      </div>
+    </>
+  );
+}

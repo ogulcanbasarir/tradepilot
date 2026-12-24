@@ -15,6 +15,7 @@ credentials*.json
 
 # Yedekler ve kaynak arşivler (tarife cetvelinin zip dosyası dahil)
 *.zip
+*.bundle
 
 # İşletim sistemi dosyaları
 .DS_Store

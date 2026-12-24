@@ -2,10 +2,10 @@
 // Kaynak: DS-045409, AB dış ticareti, yıllık. Değer euro (CIF), miktar 100 kg olarak gelir.
 // Ülke: AB dışından ithalatta menşe ülkesi, AB içi alımda sevk ülkesi (country of consignment).
 
-import { averagePrice, checkRows, checkSeries, growth, hundredKgToKg, isProvisional, pickYear, pricePerKg, shareOf, tonnesOf } from "./calc";
+import { averagePrice, checkRows, checkSeries, growth, hundredKgToKg, isCountry, isProvisional, pickYear, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
 import { EU } from "./countries";
 import { getJson, isObject } from "./http";
-import { SourceError, type Detail, type Importer, type Supplier, type Warning } from "./types";
+import { SourceError, type Detail, type MarketRow, type Markets, type Sources, type SourceRow, type Supplier, type Warning } from "./types";
 
 const API = "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-045409";
 const ONE_DAY = 60 * 60 * 24;
@@ -95,16 +95,26 @@ export function buildDetail(data: JsonStat, hs: string, fetched: string, today: 
   if (year === null) return { ...base, year, value: null, change: null, price: null, series: [], suppliers: [], warnings: [] };
 
   const total = value("WORLD", year);
-  const suppliers = Object.keys(data.dimension.partner.index)
-    .filter((code) => code.length === 2) // WORLD, EXT_EU gibi toplam satırları dışarıda bırakır
+  const shown = years.filter((y) => y <= year);
+  const partners = Object.keys(data.dimension.partner.index).filter((code) => code.length === 2); // WORLD, EXT_EU gibi toplam satırları dışarıda bırakır
+  const suppliers = partners
     .flatMap((code): Supplier[] => {
       const now = value(code, year);
       if (now === null) return [];
       const q = kg(code, year);
-      return [{ code, value: now, tonnes: tonnesOf(now, q), price: pricePerKg(now, q), share: shareOf(now, total), change: growth(now, value(code, year - 1)) }];
+      return [{ code, value: now, tonnes: tonnesOf(now, q), price: pricePerKg(now, q), share: shareOf(now, total), change: growth(now, value(code, year - 1)),
+        values: shown.map((y) => value(code, y)), prices: shown.map((y) => pricePerKg(value(code, y), kg(code, y))) }];
     })
     .sort((a, b) => b.value - a.value);
-  const series = years.filter((y) => y <= year).map((y) => ({ year: y, total: value("WORLD", y), fromTR: value("TR", y) }));
+  const series = shown.map((y) => {
+    const all = value("WORLD", y), allKg = kg("WORLD", y);
+    // Miktarı bilinmeyen pay yüksekse o yılın ortalama fiyatı ve toplam miktarı verilmez.
+    const { price } = averagePrice(all, allKg, partners.flatMap((code) => {
+      const v = value(code, y);
+      return v === null ? [] : [{ value: v, tonnes: tonnesOf(v, kg(code, y)) }];
+    }));
+    return { year: y, total: all, tonnes: price === null ? null : allKg! / 1000, price, fromTR: value("TR", y) };
+  });
   const average = averagePrice(total, kg("WORLD", year), suppliers);
   const warnings: Warning[] = [...checkRows(total, suppliers), ...checkSeries(series)];
   if (average.warning) warnings.push(average.warning);
@@ -122,25 +132,72 @@ export async function getEurostatDetail(hs: string, country: string): Promise<De
   return buildDetail(data, hs, fetched, new Date());
 }
 
-export type EuImporters = { year: number | null; description: string; importers: Importer[]; withoutData: string[] };
+const PAIR = { indicators: [VALUE, QUANTITY] };
+const SINCE = (): [string, string] => ["sinceTimePeriod", String(new Date().getFullYear() - 8)];
+const BOTH: [string, string][] = [["indicators", VALUE], ["indicators", QUANTITY]];
+type Side<T> = T & { description: string };
 
-export function buildImporters(data: JsonStat, hs: string): EuImporters {
-  const value = (reporter: string, y: number) => read(data, { reporter, time: String(y), indicators: VALUE });
-  const year = pickYear(yearsOf(data), (y) => EU.filter((c) => value(c, y) !== null).length);
-  const importers = year === null ? [] : EU.flatMap((code): Importer[] => {
-    const now = value(code, year);
-    return now === null ? [] : [{ code, value: now, change: growth(now, value(code, year - 1)), currency: "€" }];
+export function buildMarkets(data: JsonStat, hs: string): Side<Markets> {
+  const value = (reporter: string, partner: string, y: number) => read(data, { reporter, partner, time: String(y), indicators: VALUE });
+  const kg = (reporter: string, partner: string, y: number) => hundredKgToKg(read(data, { reporter, partner, time: String(y), indicators: QUANTITY }));
+  const years = yearsOf(data);
+  const description = data.dimension.product.label[hs] ?? "";
+  const year = pickYear(years, (y) => EU.filter((c) => value(c, "WORLD", y) !== null).length);
+  if (year === null) return { year, total: null, rows: [], withoutData: [], description };
+
+  const total = EU.reduce((sum, c) => sum + (value(c, "WORLD", year) ?? 0), 0);
+  const rows = EU.flatMap((code): MarketRow[] => {
+    const now = value(code, "WORLD", year);
+    if (now === null) return [];
+    const tr = value(code, "TR", year);
+    return [{
+      code, currency: "€", value: now, change: growth(now, value(code, "WORLD", year - 1)),
+      annual: trendOf(years.filter((y) => y <= year).map((y) => ({ year: y, value: value(code, "WORLD", y) })))?.annual ?? null,
+      share: shareOf(now, total), shareTR: shareOf(tr, now), priceTR: pricePerKg(tr, kg(code, "TR", year)),
+    }];
   }).sort((a, b) => b.value - a.value);
   // Bir önceki yıl kaydı olup bu yıl olmayanlar: sıfır sayılmaz, ekranda belirtilir.
-  const withoutData = year === null ? [] : EU.filter((c) => value(c, year) === null && value(c, year - 1) !== null);
-  return { year, description: data.dimension.product.label[hs] ?? "", importers, withoutData };
+  const withoutData = EU.filter((c) => value(c, "WORLD", year) === null && value(c, "WORLD", year - 1) !== null);
+  return { year, total, rows, withoutData, description };
 }
 
-// Bütün AB ülkeleri bu üründen ne kadar alıyor?
-export async function getEurostatImporters(hs: string): Promise<EuImporters> {
-  const { data } = await query(
-    [["partner", "WORLD"], ["product", hs], ["indicators", VALUE], ["sinceTimePeriod", String(new Date().getFullYear() - 4)]],
-    { partner: ["WORLD"], product: [hs], indicators: [VALUE] },
-  );
-  return buildImporters(data, hs);
+// Satış: bütün AB ülkeleri bu üründen ne kadar alıyor, Türkiye oralarda nerede?
+export async function getEurostatMarkets(hs: string): Promise<Side<Markets>> {
+  const { data } = await query([["partner", "WORLD"], ["partner", "TR"], ["product", hs], ...BOTH, SINCE()], { partner: ["WORLD", "TR"], product: [hs], ...PAIR });
+  return buildMarkets(data, hs);
+}
+
+const EU_TOTAL = "EU27_2020";
+const PARTS = ["INT_EU27_2020", "EXT_EU27_2020"]; // AB içi ve AB dışı; ikisinin toplamı AB'nin bütün ithalatıdır
+
+export function buildSources(data: JsonStat, hs: string, today: Date): Side<Sources> {
+  const value = (partner: string, y: number) => read(data, { partner, time: String(y), indicators: VALUE });
+  const kg = (partner: string, y: number) => hundredKgToKg(read(data, { partner, time: String(y), indicators: QUANTITY }));
+  const totalOf = (y: number) => {
+    const parts = PARTS.map((p) => value(p, y)).filter((v) => v !== null);
+    return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+  };
+  const description = data.dimension.product.label[hs] ?? "";
+  // İçinde bulunulan yılın toplamı eksik olabilir, yalnızca bitmiş yıllar kullanılır.
+  const year = yearsOf(data).reverse().find((y) => y < today.getFullYear() && totalOf(y) !== null) ?? null;
+  if (year === null) return { year, total: null, price: null, rows: [], description };
+
+  const total = totalOf(year);
+  const rows = Object.keys(data.dimension.partner.index).filter(isCountry).flatMap((code): SourceRow[] => {
+    const now = value(code, year);
+    return now === null ? [] : [{ code, value: now, share: shareOf(now, total), change: growth(now, value(code, year - 1)), price: pricePerKg(now, kg(code, year)), shareHere: null }];
+  }).sort((a, b) => b.value - a.value);
+  // Ülkesi belirtilmeyen satırlar listede yoktur ama ortalama fiyatın denetimine girer.
+  const known = Object.keys(data.dimension.partner.index).filter((code) => code.length === 2).flatMap((code) => {
+    const v = value(code, year);
+    return v === null ? [] : [{ value: v, tonnes: tonnesOf(v, kg(code, year)) }];
+  });
+  const allKg = PARTS.reduce((sum, p) => sum + (kg(p, year) ?? 0), 0);
+  return { year, total, price: averagePrice(total, allKg, known).price, rows, description };
+}
+
+// Alım: AB'nin tamamı bu ürünü hangi ülkelerden alıyor?
+export async function getEurostatSources(hs: string): Promise<Side<Sources>> {
+  const { data } = await query([["reporter", EU_TOTAL], ["product", hs], ...BOTH, SINCE()], { reporter: [EU_TOTAL], product: [hs], ...PAIR });
+  return buildSources(data, hs, new Date());
 }

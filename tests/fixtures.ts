@@ -59,17 +59,19 @@ export const germanBass = () =>
     return time === "2025" ? quantity : null;
   });
 
-// HMRC, 030284: ülke [kg, sterlin] 2025 ve aylık toplamlar
-export const UK_2025: [string, number, number][] = [["ES", 300969, 3269259], ["FR", 130514, 1251745], ["GR", 821760, 5208153], ["IE", 246128, 1846451], ["NL", 158043, 1035198], ["TR", 5942078, 37902230]];
+// HMRC, 030284: ülke [kg, sterlin]. Aylık toplamlar, yıllık sorgunun aynı sonucu verdiğini sınamak içindir.
+export const UK: Record<number, [string, number, number][]> = {
+  2024: [["BE", 410, 2098], ["ES", 277021, 2765115], ["FR", 144914, 1274883], ["GR", 693302, 4285143], ["HU", 5050, 27750], ["IE", 213813, 1479252], ["NL", 79941, 397445], ["TR", 6437452, 30783660]],
+  2025: [["ES", 300969, 3269259], ["FR", 130514, 1251745], ["GR", 821760, 5208153], ["IE", 246128, 1846451], ["NL", 158043, 1035198], ["TR", 5942078, 37902230]],
+};
 export const UK_MONTHS: Record<number, number[]> = {
   2024: [2944795, 3761566, 3524576, 3259974, 3434318, 3483239, 3339533, 3022994, 3093072, 3958180, 3355599, 3837500],
   2025: [3167373, 3505187, 4093509, 4357901, 4080167, 4407691, 4743528, 4198585, 4520584, 4300624, 4169949, 4967938],
 };
 const Commodity = { Hs6Code: "030284", Hs6Description: BASS };
-export const ukCountries = (change: Record<string, unknown> = {}) => ({
-  value: UK_2025.map(([code, NetMass, Value]) => ({ SuppressionIndex: 0, NetMass, Value, Commodity, Country: { CountryCodeAlpha: code, CountryName: code }, ...change })),
+export const ukRows = (years: number[], change: Record<string, unknown> = {}) => ({
+  value: years.flatMap((Year) => UK[Year].map(([code, NetMass, Value]) => ({ SuppressionIndex: 0, NetMass, Value, Commodity, Date: { Year }, Country: { CountryCodeAlpha: code, CountryName: code }, ...change }))),
 });
-export const ukMonths = (years: number[]) => ({ value: years.flatMap((y) => UK_MONTHS[y].map((Value, i) => ({ MonthId: y * 100 + i + 1, Value, NetMass: 1, Commodity }))) });
 
 // Öne çıkan 20 kodun Eurostat'taki resmî tanımları
 export const OFFICIAL: Record<string, string> = {

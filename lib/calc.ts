@@ -40,8 +40,24 @@ export const cheapestSupplier = (suppliers: Supplier[]): Supplier | null =>
 
 const LIMIT = 1; // yüzde: bunun altındaki sapmalar uyarı üretmez
 
+export type Trend = { from: number; to: number; annual: number; ups: number; steps: number };
+
+// Birkaç yıllık eğilim: bileşik yıllık ortalama değişim. En çok 5, en az 3 yıllık aralık kullanılır.
+// Yalnızca ilk ve son yıla bakar; bu yüzden kaç yılda artış olduğu (ups) ayrıca verilir.
+export function trendOf(points: { year: number; value: number | null }[]): Trend | null {
+  const known = points.filter((p): p is { year: number; value: number } => p.value !== null);
+  const last = known.at(-1);
+  if (!last || last.value <= 0 || last.year !== points.at(-1)!.year) return null;
+  const first = known.find((p) => last.year - p.year <= 5 && p.value > 0);
+  const years = first ? last.year - first.year : 0;
+  if (!first || years < 3) return null;
+  const inside = known.filter((p) => p.year >= first.year);
+  const pairs = inside.slice(1).flatMap((p, i) => (p.year - inside[i].year === 1 ? [p.value > inside[i].value] : []));
+  return { from: first.year, to: last.year, annual: ((last.value / first.value) ** (1 / years) - 1) * 100, ups: pairs.filter(Boolean).length, steps: pairs.length };
+}
+
 // Ortalama kilo fiyatı. Miktarı bilinmeyen satırların payı %1'i aşarsa ortalama yanıltır ve verilmez.
-export function averagePrice(total: number | null, totalKg: number | null, suppliers: Supplier[]): { price: number | null; warning: Warning | null } {
+export function averagePrice(total: number | null, totalKg: number | null, suppliers: { value: number; tonnes: number | null }[]): { price: number | null; warning: Warning | null } {
   const unknown = shareOf(suppliers.filter((s) => s.tonnes === null).reduce((sum, s) => sum + s.value, 0), total);
   if (unknown !== null && unknown > LIMIT) return { price: null, warning: { type: "priceCoverage", percent: unknown } };
   return { price: pricePerKg(total, totalKg), warning: null };

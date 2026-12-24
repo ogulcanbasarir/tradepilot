@@ -2,14 +2,14 @@
 // Değer sterlin (CIF), miktar kilogram. Ülke: sevkiyat ülkesi (country of dispatch), menşe değil.
 // Lisans: Open Government Licence v3.0, kaynak gösterilir.
 
-import { averagePrice, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf } from "./calc";
+import { averagePrice, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
 import { getJson, isObject } from "./http";
-import { SourceError, type Detail, type Supplier, type Warning } from "./types";
+import { SourceError, type Detail, type MarketRow, type Supplier, type Warning } from "./types";
 
 const API = "https://api.uktradeinfo.com/OTS";
 const ONE_DAY = 60 * 60 * 24;
 
-export type Row = { month: number | null; country: string; suppressed: boolean; value: number; kg: number | null; description: string };
+export type Row = { year: number; country: string; suppressed: boolean; value: number; kg: number | null; description: string };
 
 const bad = (detail: string) => new SourceError("format", "hmrc", detail);
 
@@ -27,25 +27,22 @@ export function parseRows(body: unknown, hs: string, from: number, to: number): 
     if (commodity.Hs6Code !== hs) throw bad(`istenen ürün ${hs}, gelen ${String(commodity.Hs6Code)}`);
     if (typeof r.Value !== "number" || !Number.isFinite(r.Value)) throw bad("değer okunamadı");
     if (r.NetMass !== null && r.NetMass !== undefined && (typeof r.NetMass !== "number" || !Number.isFinite(r.NetMass))) throw bad("miktar okunamadı");
-    let month: number | null = null;
-    if (r.MonthId !== undefined) {
-      const m = r.MonthId;
-      if (typeof m !== "number" || !Number.isInteger(m) || m < from * 100 + 1 || m > to * 100 + 12 || m % 100 < 1 || m % 100 > 12) throw bad("dönem okunamadı");
-      month = m;
-    }
+    const year = isObject(r.Date) ? r.Date.Year : undefined;
+    if (typeof year !== "number" || !Number.isInteger(year) || year < from || year > to) throw bad("dönem okunamadı");
     const country = isObject(r.Country) ? r.Country : {};
     return {
-      month, value: r.Value, kg: typeof r.NetMass === "number" ? r.NetMass : null, suppressed: !!r.SuppressionIndex,
+      year, value: r.Value, kg: typeof r.NetMass === "number" ? r.NetMass : null, suppressed: !!r.SuppressionIndex,
       country: String(country.CountryCodeAlpha || country.CountryName || "QU"),
       description: typeof commodity.Hs6Description === "string" ? commodity.Hs6Description : "",
     };
   });
 }
 
-async function query(hs: string, from: number, to: number, group: string, extra = "") {
+async function query(hs: string, from: number, to: number) {
   // FlowTypeId 1: AB'den ithalat, 3: AB dışından ithalat.
-  const filter = `MonthId ge ${from}01 and MonthId le ${to}12 and Commodity/Hs6Code eq '${hs}'${extra} and (FlowTypeId eq 1 or FlowTypeId eq 3)`;
-  const apply = `filter(${filter})/groupby((${group},Commodity/Hs6Code,Commodity/Hs6Description),aggregate(Value with sum as Value,NetMass with sum as NetMass))`;
+  const filter = `MonthId ge ${from}01 and MonthId le ${to}12 and Commodity/Hs6Code eq '${hs}' and (FlowTypeId eq 1 or FlowTypeId eq 3)`;
+  const group = "Date/Year,Country/CountryCodeAlpha,Country/CountryName,SuppressionIndex,Commodity/Hs6Code,Commodity/Hs6Description";
+  const apply = `filter(${filter})/groupby((${group}),aggregate(Value with sum as Value,NetMass with sum as NetMass))`;
   const { body, fetched } = await getJson("hmrc", `${API}?$apply=${encodeURIComponent(apply)}`, ONE_DAY);
   return { rows: parseRows(body, hs, from, to), fetched };
 }
@@ -61,76 +58,82 @@ export async function getLatestMonth(): Promise<number> {
 // On iki ayı da yayımlanmış son yıl. Eksik yıl hiçbir zaman tam yıl gibi gösterilmez.
 export const lastFullYear = (latestMonth: number): number => Math.floor(latestMonth / 100) - (latestMonth % 100 === 12 ? 0 : 1);
 
-export function byYear(rows: Row[]): Map<number, number> {
-  const sum = new Map<number, number>();
-  for (const r of rows) {
-    if (r.month === null) throw bad("dönem eksik");
-    const y = Math.floor(r.month / 100);
-    sum.set(y, (sum.get(y) ?? 0) + r.value);
-  }
-  return sum;
-}
+type Cell = { value: number; kg: number | null };
 
-export function byCountry(rows: Row[]) {
-  const map = new Map<string, { value: number; kg: number | null }>();
+const add = (a: Cell | undefined, b: Cell): Cell => (a ? { value: a.value + b.value, kg: a.kg === null || b.kg === null ? null : a.kg + b.kg } : b);
+
+// Ülke ve yıla göre toplamlar.
+export function table(rows: Row[]): Map<string, Map<number, Cell>> {
+  const map = new Map<string, Map<number, Cell>>();
   for (const r of rows) {
+    const years = map.get(r.country) ?? new Map<number, Cell>();
     // Gizlenmiş veya eksik miktar toplama katılmaz: o ülkenin miktarı bilinmiyor sayılır.
-    const kg = r.suppressed ? null : r.kg;
-    const old = map.get(r.country);
-    map.set(r.country, old ? { value: old.value + r.value, kg: old.kg === null || kg === null ? null : old.kg + kg } : { value: r.value, kg });
+    years.set(r.year, add(years.get(r.year), { value: r.value, kg: r.suppressed ? null : r.kg }));
+    map.set(r.country, years);
   }
   return map;
 }
 
-type Parts = { total: Row[]; fromTR: Row[]; now: Row[]; before: Row[]; year: number | null; from: number; latestMonth: number; fetched: string };
+export function byYear(rows: Row[]): Map<number, number> {
+  const sum = new Map<number, number>();
+  for (const r of rows) sum.set(r.year, (sum.get(r.year) ?? 0) + r.value);
+  return sum;
+}
+
+type Parts = { rows: Row[]; from: number; latestMonth: number; fetched: string };
 
 export function buildUkDetail(p: Parts): Detail {
   const base = {
-    source: "hmrc", currency: "£", description: p.total[0]?.description ?? "", updated: null, latestMonth: p.latestMonth, fetched: p.fetched,
+    source: "hmrc", currency: "£", description: p.rows[0]?.description ?? "", updated: null, latestMonth: p.latestMonth, fetched: p.fetched,
   } as const;
-  const totals = byYear(p.total);
-  const turkiye = byYear(p.fromTR);
-  const year = p.year;
+  const totals = byYear(p.rows);
+  const year = [...totals].filter(([, v]) => v > 0).reduce<number | null>((max, [y]) => (max === null || y > max ? y : max), null);
   if (year === null) return { ...base, year, value: null, change: null, price: null, series: [], suppliers: [], warnings: [] };
 
-  const value = totals.get(year) ?? null;
-  const previous = byCountry(p.before);
-  const suppliers = [...byCountry(p.now)].map(([code, c]): Supplier => ({
-    code, value: c.value, tonnes: tonnesOf(c.value, c.kg), price: pricePerKg(c.value, c.kg),
-    share: shareOf(c.value, value), change: growth(c.value, previous.get(code)?.value ?? null),
-  })).sort((a, b) => b.value - a.value);
-  const series = Array.from({ length: year - p.from + 1 }, (_, i) => p.from + i)
-    .map((y) => ({ year: y, total: totals.get(y) ?? null, fromTR: turkiye.get(y) ?? null }));
+  const countries = table(p.rows);
+  const shown = Array.from({ length: year - p.from + 1 }, (_, i) => p.from + i);
+  const value = totals.get(year)!;
+  const averageOf = (y: number) => {
+    const cells = [...countries.values()].flatMap((c) => c.get(y) ?? []);
+    const kg = cells.reduce((sum, c) => sum + (c.kg ?? 0), 0);
+    return { kg, ...averagePrice(totals.get(y) ?? null, kg, cells.map((c) => ({ value: c.value, tonnes: tonnesOf(c.value, c.kg) }))) };
+  };
+  const suppliers = [...countries].flatMap(([code, years]): Supplier[] => {
+    const now = years.get(year);
+    if (!now) return [];
+    return [{
+      code, value: now.value, tonnes: tonnesOf(now.value, now.kg), price: pricePerKg(now.value, now.kg),
+      share: shareOf(now.value, value), change: growth(now.value, years.get(year - 1)?.value ?? null),
+      values: shown.map((y) => years.get(y)?.value ?? null), prices: shown.map((y) => pricePerKg(years.get(y)?.value ?? null, years.get(y)?.kg ?? null)),
+    }];
+  }).sort((a, b) => b.value - a.value);
+  const series = shown.map((y) => {
+    const { price, kg } = averageOf(y);
+    return { year: y, total: totals.get(y) ?? null, tonnes: price === null ? null : kg / 1000, price, fromTR: countries.get("TR")?.get(y)?.value ?? null };
+  });
 
-  const kg = suppliers.reduce((sum, s) => sum + (s.tonnes ?? 0) * 1000, 0);
-  const average = averagePrice(value, kg, suppliers);
+  const average = averageOf(year);
   const warnings: Warning[] = [...checkRows(value, suppliers), ...checkSeries(series)];
-  if (p.now.some((r) => r.suppressed)) warnings.push({ type: "hiddenQuantity" });
+  if (p.rows.some((r) => r.suppressed && r.year === year)) warnings.push({ type: "hiddenQuantity" });
   if (average.warning) warnings.push(average.warning);
   return { ...base, year, value, change: growth(value, totals.get(year - 1) ?? null), price: average.price, series, suppliers, warnings };
 }
 
-const BY_COUNTRY = "Country/CountryCodeAlpha,Country/CountryName,SuppressionIndex";
-
 export async function getUkDetail(hs: string): Promise<Detail> {
   const latestMonth = await getLatestMonth();
   const last = lastFullYear(latestMonth);
-  const from = last - 7;
-  let [total, fromTR, now, before] = await Promise.all([
-    query(hs, from, last, "MonthId"),
-    query(hs, from, last, "MonthId", " and Country/CountryCodeAlpha eq 'TR'"),
-    query(hs, last, last, BY_COUNTRY),
-    query(hs, last - 1, last - 1, BY_COUNTRY),
-  ]);
-  const year = [...byYear(total.rows)].filter(([, v]) => v > 0).reduce<number | null>((max, [y]) => (max === null || y > max ? y : max), null);
-  if (year !== null && year !== last) {
-    [now, before] = await Promise.all([query(hs, year, year, BY_COUNTRY), query(hs, year - 1, year - 1, BY_COUNTRY)]);
-  }
-  return buildUkDetail({ total: total.rows, fromTR: fromTR.rows, now: now.rows, before: before.rows, year, from, latestMonth, fetched: total.fetched });
+  const { rows, fetched } = await query(hs, last - 7, last);
+  return buildUkDetail({ rows, from: last - 7, latestMonth, fetched });
 }
 
-// Ülkeler listesindeki Birleşik Krallık satırı için, yalnızca tamamlanmış yılların toplamı.
-export async function getUkTotals(hs: string): Promise<Map<number, number>> {
-  const last = lastFullYear(await getLatestMonth());
-  return byYear((await query(hs, last - 4, last, "MonthId")).rows);
+// Pazar karşılaştırmasındaki Birleşik Krallık satırı. Sterlindir, bu yüzden AB payı hesaplanmaz.
+// Yalnızca AB ülkeleriyle aynı yılın verisi varsa eklenir.
+export function ukMarketRow(d: Detail, year: number): MarketRow | null {
+  if (d.year !== year || d.value === null) return null;
+  const tr = d.suppliers.find((s) => s.code === "TR");
+  return {
+    code: "GB", currency: "£", value: d.value, change: d.change, share: null,
+    annual: trendOf(d.series.map((s) => ({ year: s.year, value: s.total })))?.annual ?? null,
+    shareTR: tr?.share ?? null, priceTR: tr?.price ?? null,
+  };
 }

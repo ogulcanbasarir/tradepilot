@@ -26,7 +26,8 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 |---|---|
 | `lib/products.ts` | Öne çıkan ürünler ve sektörler |
 | `lib/catalog.ts` | Bütün HS kodlarında arama |
-| `lib/summary.ts` | Sayfanın başındaki kısa özet, yalnızca ekrandaki rakamlardan |
+| `lib/analysis.ts` | Satış ve alım değerlendirmesinin kuralları |
+| `lib/summary.ts` | Özet ve değerlendirme cümleleri, yalnızca ekrandaki rakamlardan |
 | `lib/tariff.ts` | Tarife cetvelinden Türkçe ad ve "bu kod cetvelde var mı" kontrolü |
 | `data/tariff-tr.json` | 2026 Türk Gümrük Tarife Cetveli, 6 haneli kodlar (Karar 10781, Resmî Gazete 30.12.2025) |
 | `tools/tarife.py` | Yeni yılın cetvelinden yukarıdaki dosyayı üretir (yılda bir) |

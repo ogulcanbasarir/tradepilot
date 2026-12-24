@@ -63,21 +63,40 @@ dt { font-size: 13px; color: var(--muted); }
 dd { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
 dd.explain { font-size: 13px; font-weight: 400; color: var(--muted); max-width: 38ch; }
 dd small { font-size: 13px; color: var(--muted); font-weight: 400; }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 28px 36px; padding-block: 20px 32px; }
-.columns section + section { margin-top: 28px; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 20px 32px; }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 36px; }
 .section-head { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-bottom: 6px; }
 .section-head h2 { flex: 1; }
 .section-head button { color: var(--blue); font-size: 14px; min-height: 32px; }
-.chart { height: 240px; }
+.chart { height: 220px; }
+.chart svg { display: block; touch-action: pan-y; }
 .chart text { font-size: 13px; fill: var(--muted); }
 .chart .grid-line { stroke: var(--line); }
-.chart .line { fill: none; stroke-width: 2; }
-.chart path.total { stroke: var(--blue); }
-.chart path.tr { stroke: var(--red); }
-.chart text.total { fill: var(--blue); }
-.chart text.tr { fill: var(--red); }
+.chart .cross { stroke: var(--edge); }
+.chart path { fill: none; stroke: currentColor; stroke-width: 2; }
+.chart .line-tr path { stroke-width: 3; }
+.chart circle { fill: currentColor; stroke: var(--bg); stroke-width: 2; }
+.line-tr { color: light-dark(#b3261e, #eb6263); }
+.line-1 { color: light-dark(#257de0, #338ced); }
+.line-2 { color: light-dark(#f2a600, #d28e05); }
+.line-3 { color: light-dark(#00b894, #00a888); }
+.line-4 { color: light-dark(#6a4ce2, #9887ef); }
+.line-5 { color: light-dark(#ee7fac, #e24d8b); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 6px; padding: 0; list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+.legend b, .legend .year { font-weight: 600; }
+.legend i { display: inline-block; width: 14px; border-top: 3px solid; margin-inline-end: 6px; vertical-align: middle; }
+details { margin-top: 6px; }
+summary { color: var(--blue); font-size: 14px; cursor: pointer; min-height: 28px; }
+.findings { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.findings li { display: grid; grid-template-columns: 76px 190px minmax(0, 1fr); gap: 4px 12px; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+.findings b { font-weight: 500; }
+.findings span { font-weight: 600; font-size: 14px; }
+.findings .good { color: light-dark(#00701a, #4cc46a); }
+.findings .watch { color: light-dark(#8f4a00, #f0a04b); }
+.findings .neutral { color: var(--muted); }
+.rules { margin: 4px 0 0; padding-inline-start: 18px; font-size: 14px; color: var(--muted); max-width: 100ch; }
 .scroll { overflow-x: auto; }
-.scroll + .link { margin-top: 10px; }
+.more { margin-top: 10px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
 th { font-weight: 500; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--edge); padding: 0; text-align: end; white-space: nowrap; }
 th.pad { padding: 8px 10px; }
@@ -87,7 +106,7 @@ td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: end; w
 th:first-child, td:first-child { text-align: start; padding-inline-start: 6px; }
 th:first-child button { padding-inline-start: 0; }
 .turkiye td { background: var(--turkiye); font-weight: 500; }
-.selected td { background: var(--soft); font-weight: 600; }
+.selected td, .selected .name { background: var(--soft); font-weight: 600; }
 td.down { color: var(--red); }
 footer { border-top: 1px solid var(--line); padding-block: 14px 32px; }
 footer p + p { margin-top: 4px; }
@@ -100,10 +119,13 @@ footer p + p { margin-top: 4px; }
 @media (max-width: 900px) {
   .bar .wrap { grid-template-columns: 1fr 1fr; }
   .bar .pick { grid-column: 1 / -1; order: -1; }
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .columns .link { min-height: 32px; }
+  .charts { grid-template-columns: minmax(0, 1fr); }
+  .stack .link { min-height: 32px; }
 }
 @media (max-width: 560px) {
+  .findings li { grid-template-columns: 76px minmax(0, 1fr); }
+  .findings p { grid-column: 1 / -1; }
+  summary { min-height: 36px; }
   header .wrap { flex-wrap: wrap; height: auto; gap: 0; }
   header b { flex: 1; }
   .lang button { min-height: 44px; }
@@ -114,6 +136,7 @@ footer p + p { margin-top: 4px; }
   td, th button { padding-inline: 7px; }
   .scroll .name { position: sticky; inset-inline-start: 0; background: var(--bg); }
   .scroll .turkiye .name { background: var(--turkiye); }
+  .scroll .selected .name { background: var(--soft); }
   .saved-row { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; gap: 2px 12px; }
   .saved-row > :last-child { grid-column: 1; }
 }

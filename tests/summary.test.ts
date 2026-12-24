@@ -4,21 +4,21 @@ import { formatters, TEXT } from "../lib/i18n";
 import { summaryOf } from "../lib/summary";
 import type { Market, Supplier } from "../lib/types";
 
-const s = (code: string, value: number, share: number): Supplier => ({ code, value, share, tonnes: 1, price: 1, change: null });
+const s = (code: string, value: number, share: number): Supplier => ({ code, value, share, tonnes: 1, price: 1, change: null, values: [], prices: [] });
 // Rakamlar 24.12.2026'da Eurostat'tan: Almanya, 030284, 2025
 const market = (change: Partial<Market> = {}): Market => ({
   source: "eurostat", currency: "€", description: "", year: 2025, value: 21279754, change: 33.5, price: 9.7, series: [], warnings: [], updated: null, latestMonth: null, fetched: "",
-  hs: "030284", country: "DE", importers: [], importersYear: 2025, missing: [], tariff: { date: "2026-01-01", name: null, text: null },
+  mode: "sell", hs: "030284", country: "DE", markets: null, sources: null, missing: [], tariff: { date: "2026-01-01", name: null, text: null },
   suppliers: [s("GR", 6135776, 28.8), s("NL", 4249445, 20), s("TR", 161320, 0.758)], ...change,
 });
 
 test("özet, ekrandaki rakamları aynen söyler", () => {
-  assert.deepEqual(summaryOf(market(), "tr", false), [
+  assert.deepEqual(summaryOf(market(), "tr"), [
     "Almanya, 2025 yılında bu üründen 21,3 milyon € değerinde ithalat yaptı. Değer bir önceki yıla göre %33,5 arttı.",
     "En büyük tedarikçi ülke Yunanistan, payı %28,8.",
     "Türkiye'den doğrudan ithalat 161.320 €, payı %0,8. Türkiye tedarikçi ülkeler arasında 3. sırada.",
   ]);
-  assert.deepEqual(summaryOf(market(), "en", false), [
+  assert.deepEqual(summaryOf(market(), "en"), [
     "Germany: imports of this product were worth €21.3 million in 2025. The value rose by 33.5% from the year before.",
     "Largest supplier country: Greece, with a share of 28.8%.",
     "Direct imports from Türkiye were worth €161,320, a share of 0.8%. Türkiye ranks no. 3 among supplier countries.",
@@ -26,29 +26,29 @@ test("özet, ekrandaki rakamları aynen söyler", () => {
 });
 
 test("verisi olmayan cümle kurulmaz", () => {
-  assert.deepEqual(summaryOf(market({ year: null }), "tr", false), []);
-  assert.deepEqual(summaryOf(market({ value: null }), "tr", false), []);
-  assert.doesNotMatch(summaryOf(market({ change: null }), "tr", false)[0], /önceki yıl/);
-  const without = summaryOf(market({ suppliers: [s("GR", 6135776, 28.8)] }), "tr", false).at(-1)!;
+  assert.deepEqual(summaryOf(market({ year: null }), "tr"), []);
+  assert.deepEqual(summaryOf(market({ value: null }), "tr"), []);
+  assert.doesNotMatch(summaryOf(market({ change: null }), "tr")[0], /önceki yıl/);
+  const without = summaryOf(market({ suppliers: [s("GR", 6135776, 28.8)] }), "tr").at(-1)!;
   assert.match(without, /kayıt yok.*sıfır olduğu anlamına gelmez/);
 });
 
 test("azalış, sabit kalma ve aşırı artış doğru anlatılır", () => {
-  const first = (change: number) => summaryOf(market({ change }), "tr", false)[0];
+  const first = (change: number) => summaryOf(market({ change }), "tr")[0];
   assert.match(first(-7.1), /%7,1 azaldı/);
   assert.match(first(0.01), /neredeyse aynı/);
   assert.match(first(3199.8), /10 katını aştı/);
 });
 
-test("Türkiye birinciyse tekrar edilmez, alımda Türkiye cümlesi yoktur", () => {
-  assert.equal(summaryOf(market({ suppliers: [s("TR", 37902230, 75)] }), "tr", false).length, 2);
-  assert.equal(summaryOf(market(), "tr", true).length, 2);
+test("Türkiye birinciyse tekrar edilmez, alımda Türkiye yerine en düşük fiyat yazar", () => {
+  assert.equal(summaryOf(market({ suppliers: [s("TR", 37902230, 75)] }), "tr").length, 2);
+  assert.equal(summaryOf(market({ mode: "buy" }), "tr").length, 3);
 });
 
 test("ülkesi belirsiz ticaret en büyük ülkeden fazlaysa birinci ilan edilmez", () => {
-  const lines = summaryOf(market({ warnings: [{ type: "unspecified", percent: 40 }] }), "tr", false);
+  const lines = summaryOf(market({ warnings: [{ type: "unspecified", percent: 40 }] }), "tr");
   assert.ok(!lines.some((l) => l.includes("En büyük")));
-  const enough = summaryOf(market({ warnings: [{ type: "unspecified", percent: 5 }] }), "tr", false);
+  const enough = summaryOf(market({ warnings: [{ type: "unspecified", percent: 5 }] }), "tr");
   assert.ok(enough.some((l) => l.includes("En büyük")));
 });
 
