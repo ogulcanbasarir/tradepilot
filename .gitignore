@@ -1,0 +1,22 @@
+# Yeniden üretilebilen klasörler
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+
+# Gizli bilgiler: hiçbir zaman eklenmez
+.env*
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Yedekler ve kaynak arşivler (tarife cetvelinin zip dosyası dahil)
+*.zip
+
+# İşletim sistemi dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini

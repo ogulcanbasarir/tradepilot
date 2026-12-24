@@ -1,0 +1,96 @@
+// Test verisi. Rakamlar ve tanımlar 24.12.2026'da gerçek kaynaklardan alındı; yalnızca testlerde kullanılır.
+
+// Eurostat, Almanya, 030284. Dizi: 2018-2025 değer (euro) ve 2025 miktar (100 kg).
+const n = null;
+export const DE_BASS: Record<string, [(number | null)[], number | null]> = {
+  WORLD: [[20231825, 16500476, 13422324, 15687074, 16605782, 16952436, 15943663, 21279754], 21829.93],
+  EXT_EU: [[n, n, n, n, n, n, 32426, 161320], 248.32],
+  TR: [[7292952, 3736723, 1569446, 1456796, 555375, 276750, 32426, 161320], 248.32],
+  GR: [[n, n, n, n, n, n, 3860417, 6135776], 7368.77],
+  NL: [[n, n, n, n, n, n, 2491887, 4249445], 4308.96],
+  IT: [[n, n, n, n, n, n, 2603878, 3062187], 3237.81],
+  HR: [[n, n, n, n, n, n, 2518626, 2829680], 2753.79],
+  ES: [[n, n, n, n, n, n, 2266552, 2635207], 1945.62],
+  FR: [[n, n, n, n, n, n, 1076813, 1380259], 1000.04],
+  SI: [[n, n, n, n, n, n, 845527, 494128], 633.48],
+  LU: [[n, n, n, n, n, n, 4137, 136513], 139.53],
+  DK: [[n, n, n, n, n, n, 80331, 91168], 76.56],
+  AT: [[n, n, n, n, n, n, 136797, 86038], 100.37],
+  BE: [[n, n, n, n, n, n, 12520, 7166], 5.44],
+  RO: [[n, n, n, n, n, n, 801, 6986], 9.78],
+  PT: [[n, n, n, n, n, n, 11431, 2730], 0.61],
+  PL: [[n, n, n, n, n, n, n, 935], 0.53],
+  EE: [[n, n, n, 1080, 58, n, n, n], n],
+  LT: [[n, n, n, n, n, n, n, 30], 0.12],
+  CZ: [[n, n, n, n, n, n, n, 186], 0.2],
+  IE: [[n, n, n, 146, n, 128, n, n], n],
+};
+export const BASS = 'Fresh or chilled sea bass "Dicentrarchus spp."';
+
+const dim = (codes: string[], label: Record<string, string> = {}) => ({ category: { index: Object.fromEntries(codes.map((c, i) => [c, i])), label } });
+
+// Eurostat cevabının gerçek yapısı: id, size, dimension ve sıralı rakam listesi
+export function jsonStat(codes: { reporter: string[]; partner: string[]; product: string[]; indicators: string[]; time: string[] }, cell: (at: Record<string, string>) => number | null, label = BASS) {
+  const all: Record<string, string[]> = { freq: ["A"], reporter: codes.reporter, partner: codes.partner, product: codes.product, flow: ["1"], indicators: codes.indicators, time: codes.time };
+  const id = Object.keys(all);
+  const value: Record<string, number> = {};
+  let position = 0;
+  const walk = (i: number, at: Record<string, string>): void => {
+    if (i === id.length) {
+      const v = cell(at);
+      if (v !== null) value[position] = v;
+      position++;
+      return;
+    }
+    for (const code of all[id[i]]) walk(i + 1, { ...at, [id[i]]: code });
+  };
+  walk(0, {});
+  return {
+    version: "2.0", class: "dataset", source: "ESTAT", updated: "2026-12-16T11:00:00+0100", value, id, size: id.map((k) => all[k].length),
+    dimension: Object.fromEntries(id.map((k) => [k, dim(all[k], k === "product" ? Object.fromEntries(codes.product.map((p) => [p, label])) : {})])),
+  };
+}
+
+const YEARS = ["2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"];
+export const germanBass = () =>
+  jsonStat({ reporter: ["DE"], partner: Object.keys(DE_BASS), product: ["030284"], indicators: ["VALUE_IN_EUROS", "QUANTITY_IN_100KG"], time: YEARS }, ({ partner, indicators, time }) => {
+    const [values, quantity] = DE_BASS[partner];
+    if (indicators === "VALUE_IN_EUROS") return values[YEARS.indexOf(time)] ?? null;
+    return time === "2025" ? quantity : null;
+  });
+
+// HMRC, 030284: ülke [kg, sterlin] 2025 ve aylık toplamlar
+export const UK_2025: [string, number, number][] = [["ES", 300969, 3269259], ["FR", 130514, 1251745], ["GR", 821760, 5208153], ["IE", 246128, 1846451], ["NL", 158043, 1035198], ["TR", 5942078, 37902230]];
+export const UK_MONTHS: Record<number, number[]> = {
+  2024: [2944795, 3761566, 3524576, 3259974, 3434318, 3483239, 3339533, 3022994, 3093072, 3958180, 3355599, 3837500],
+  2025: [3167373, 3505187, 4093509, 4357901, 4080167, 4407691, 4743528, 4198585, 4520584, 4300624, 4169949, 4967938],
+};
+const Commodity = { Hs6Code: "030284", Hs6Description: BASS };
+export const ukCountries = (change: Record<string, unknown> = {}) => ({
+  value: UK_2025.map(([code, NetMass, Value]) => ({ SuppressionIndex: 0, NetMass, Value, Commodity, Country: { CountryCodeAlpha: code, CountryName: code }, ...change })),
+});
+export const ukMonths = (years: number[]) => ({ value: years.flatMap((y) => UK_MONTHS[y].map((Value, i) => ({ MonthId: y * 100 + i + 1, Value, NetMass: 1, Commodity }))) });
+
+// Öne çıkan 20 kodun Eurostat'taki resmî tanımları
+export const OFFICIAL: Record<string, string> = {
+  "030211": 'Fresh or chilled trout "Salmo trutta, Oncorhynchus mykiss, Oncorhynchus clarki, Oncorhynchus aguabonita, Oncorhynchus gilae, Oncorhynchus apache and Oncorhynchus chrysogaster"',
+  "030284": BASS,
+  "030285": 'Fresh or chilled sea bream "Sparidae"',
+  "030384": 'Frozen sea bass "Dicentrarchus spp."',
+  "030617": "Frozen shrimps and prawns, even smoked, whether in shell or not, incl. shrimps and prawns in shell, cooked by steaming or by boiling in water (excl. cold-water shrimps and prawns)",
+  "080222": 'Fresh or dried hazelnuts or filberts "Corylus spp.", shelled',
+  "080420": "Fresh or dried figs",
+  "150920": 'Extra virgin olive oil "EU cat. 1" obtained from the fruit of the olive tree solely by mechanical or other physical means under conditions that do not lead to deterioration of the oil, untreated',
+  "190219": "Uncooked pasta, not stuffed or otherwise prepared, not containing eggs",
+  "340250": "Surface-active preparations, washing preparations, auxiliary washing preparations and cleaning preparations put up for retail sale (excl. organic surface-active agents, soap)",
+  "390210": "Polypropylene, in primary forms",
+  "420221": "Handbags, whether or not with shoulder straps, incl. those without handles, with outer surface of leather, composition leather or patent leather",
+  "570242": "Carpets and other floor coverings, of man-made textile materials, woven, not tufted or flocked, of pile construction, made up (excl. Kelem, Schumacks, Karamanie and similar hand-woven rugs)",
+  "610910": "T-shirts, singlets and other vests of cotton, knitted or crocheted",
+  "680291": "Marble, travertine and alabaster, in any form (excl. tiles, cubes and similar articles of subheading 6802.10)",
+  "690721": "Ceramic flags and paving, hearth or wall tiles, of a water absorption coefficient by weight <= 0,5 % (excl. refractory, mosaic cubes and finishing ceramics)",
+  "760421": "Hollow profiles of aluminium alloys, n.e.s.",
+  "841810": "Combined refrigerator-freezers, with separate external doors",
+  "870830": "Brakes and servo-brakes and their parts, for tractors, motor vehicles for the transport of ten or more persons",
+  "940350": "Wooden furniture for bedrooms (excl. seats)",
+};

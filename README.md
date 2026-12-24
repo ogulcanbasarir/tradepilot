@@ -1,0 +1,55 @@
+# TradePilot
+
+Ürün ve ülke bazında dış ticaret verisi gösteren web uygulaması. AB ülkeleri Eurostat'tan, İngiltere kendi gümrük idaresinden (HMRC) gelir. Cevaplar bir gün saklanır.
+
+## Çalıştırma
+
+Kolay yol: `baslat.bat` dosyasına çift tıkla, sonra tarayıcıda http://localhost:3000 adresini aç.
+
+Komutla: Komut İstemi'nde bu klasördeyken:
+
+```
+npm install
+npm run dev
+```
+
+Sonra tarayıcıda http://localhost:3000 adresini aç. Durdurmak için Komut İstemi'nde Ctrl + C.
+`npm install` yalnızca ilk seferde ve yeni paket eklendiğinde gerekir.
+
+## Test
+
+Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozulmadığını doğrula. Node.js 22.15 veya üstü gerekir.
+
+## Klasörler
+
+| Dosya | Görevi |
+|---|---|
+| `lib/products.ts` | Öne çıkan ürünler ve sektörler |
+| `lib/catalog.ts` | Bütün HS kodlarında arama |
+| `lib/summary.ts` | Sayfanın başındaki kısa özet, yalnızca ekrandaki rakamlardan |
+| `lib/tariff.ts` | Tarife cetvelinden Türkçe ad ve "bu kod cetvelde var mı" kontrolü |
+| `data/tariff-tr.json` | 2026 Türk Gümrük Tarife Cetveli, 6 haneli kodlar (Karar 10781, Resmî Gazete 30.12.2025) |
+| `tools/tarife.py` | Yeni yılın cetvelinden yukarıdaki dosyayı üretir (yılda bir) |
+| `lib/market.ts` | Kaynakları birleştirir |
+| `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
+| `lib/http.ts` | Dış kaynaklara giden istekler ve hata türleri |
+| `lib/calc.ts` | Bütün hesaplar |
+| `lib/hs.ts` | HS kodu, ürün formu ve tanım kontrolleri |
+| `tests/` | Otomatik testler |
+| `lib/i18n.ts` | Ekrandaki Türkçe ve İngilizce yazılar |
+| `lib/countries.ts` | Ülke listesi ve adları |
+| `lib/eurostat.ts` | Eurostat'tan veriyi çeker ve doğrular |
+| `app/api/` | Ekranın veri istediği adresler |
+| `components/` | Ekranın parçaları |
+| `app/globals.css` | Renkler ve görünüm |
+
+## Verinin sınırları
+
+- AB ülkelerinin ve İngiltere'nin ithalatı vardır. Türkiye, ABD gibi ülkelerin ithalatı henüz yoktur.
+- Birleşik Krallık rakamları sterlindir, euroya çevrilmez.
+- Yalnızca ithalat gösterilir. İhracat değeri ve ticaret dengesi hesaplanmaz.
+- Gelen cevap istenen ürüne ait değilse veya biçimi bozuksa sonuç gösterilmez.
+- Eurostat'ta ülke, AB dışından ithalatta menşe ülkesi, AB içi alımda sevk ülkesidir. HMRC'de sevkiyat ülkesidir.
+- Değerler CIF'tir, FOB ihracat fiyatıyla doğrudan karşılaştırılamaz.
+- Ticaret kaydının görülmemesi, bir HS kodunun geçersiz olduğunu göstermez.
+- Kayıt yoksa ekranda "kayıt yok" yazar, tahmin gösterilmez.
