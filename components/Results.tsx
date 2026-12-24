@@ -3,16 +3,16 @@
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
 import { countryName } from "@/lib/countries";
-import { CENSUS_NOTICE, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
+import { CENSUS_NOTICE, EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import { findingText, summaryOf } from "@/lib/summary";
-import type { Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
+import type { ExportRow, Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
 import LineChart, { type Line } from "./LineChart";
 
 export default function Results({ market, lang, onCountry }: { market: Market; lang: Lang; onCountry: (c: string) => void }) {
   const t = TEXT[lang];
   const f = formatters(lang);
-  const { year, suppliers, currency, series, markets, sources } = market;
+  const { year, suppliers, currency, series, markets, sources, exports } = market;
   const buy = market.mode === "buy";
   const us = market.source === "census";
   const name = (code: string) => countryName(code, lang);
@@ -53,8 +53,34 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       ]}
     />
   );
+  // Türkiye'nin FOB ihracatı kendi tablosunda durur; ithalat (CIF) sütunlarına ve toplamlarına karışmaz.
+  const exportsLine = exports && t.exportsSource(exports.updated && f.date(exports.updated), f.date(exports.fetched));
+  const exportTable = exports && (exports.year !== null && exports.rows.length > 0 ? (
+    <div>
+      <DataTable<ExportRow>
+        t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!}
+        notes={[t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
+        columns={[
+          country(),
+          { name: t.fobValue, sort: (r) => r.value, text: (r) => (r.value === null ? "-" : f.million(r.value)) },
+          { name: t.tonnes, sort: (r) => r.tonnes, text: (r) => (r.tonnes === null ? "-" : f.num(r.tonnes, r.tonnes < 1 ? 3 : 0)) },
+          { name: "FOB €/kg", sort: (r) => r.price, text: (r) => f.price(r.price) },
+          { name: t.exportShare, sort: (r) => r.share, text: (r) => f.share(r.share) },
+          { name: t.yearChange(exports.year), sort: (r) => r.change, text: (r) => f.change(r.change), red: (r) => (r.change ?? 0) < 0 },
+          { name: t.annual, sort: (r) => r.annual, text: (r) => f.change(r.annual), red: (r) => (r.annual ?? 0) < 0 },
+        ]}
+      />
+      <p className="muted note"><a href={EXPORTS_URL} target="_blank" rel="noopener noreferrer">{exportsLine}</a></p>
+    </div>
+  ) : (
+    <section>
+      <div className="section-head"><h2>{t.exportsTitle}</h2></div>
+      <p className="muted">{t.exportsNone}</p>
+    </section>
+  ));
   const side = (
     <>
+      {exportTable}
       {buy ? sourceTable : marketTable}
       {market.missing.map((id) => <p key={id} className="muted note">{t.missing[id]}</p>)}
     </>
@@ -63,7 +89,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   if (year === null || market.value === null) {
     return (
       <>
-        <p className="message">{markets?.rows.length || sources?.rows.length || market.missing.length ? t.noData : t.noDataAnywhere}</p>
+        <p className="message">{markets?.rows.length || sources?.rows.length || exports?.rows.length || market.missing.length ? t.noData : t.noDataAnywhere}</p>
         <div className="stack">{side}</div>
       </>
     );

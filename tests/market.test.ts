@@ -81,7 +81,7 @@ test("API: geçersiz istek kaynağa hiç gitmez", async () => {
 test("satış ve alım farklı sorgular gönderir ve farklı sonuç verir", async () => {
   const sellSeen = network();
   const sell = await getMarket("030284", "DE", "sell");
-  assert.deepEqual([...new Set(sellSeen)].sort(), ["detail", "markets", "month", "uk"]);
+  assert.deepEqual([...new Set(sellSeen)].sort(), ["detail", "exports", "markets", "month", "uk"]);
   const buySeen = network();
   const buy = await getMarket("030284", "DE", "buy");
   assert.deepEqual([...new Set(buySeen)].sort(), ["detail", "sources"]);

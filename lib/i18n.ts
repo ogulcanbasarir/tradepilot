@@ -1,6 +1,6 @@
 // Ekrandaki bütün yazılar. Bir yazıyı değiştirmek için iki dilde de burayı düzenle.
 import type { Form } from "./hs";
-import type { SourceId } from "./types";
+import type { SideSource, SourceId } from "./types";
 
 export type Lang = "tr" | "en";
 
@@ -132,7 +132,7 @@ const tr = {
   shareEUsupply: "AB payı",
   shareHere: (c: string) => `Payı: ${c}`,
   modeMethod: {
-    sell: "Satış modu iki sorgu kullanır: seçilen ülkenin bu üründeki tedarikçileri ve aynı ürünün bütün AB pazarları ile Birleşik Krallık'taki ithalatı.",
+    sell: "Satış modu üç bilgi kullanır: seçilen ülkenin bu üründeki tedarikçileri, aynı ürünün bütün AB pazarları ile Birleşik Krallık'taki ithalatı ve Türkiye'nin kendi bildirdiği ihracat (Eurostat, DS-059341, FOB).",
     buy: "Alım modu iki sorgu kullanır: seçilen ülkenin bu üründeki tedarikçileri ve AB'nin tamamına bu ürünü satan ülkeler (Eurostat, DS-045409).",
   },
   summary: {
@@ -177,7 +177,16 @@ const tr = {
   unit: { DOZ: "düzine", NO: "adet", PRS: "çift", L: "litre", M2: "metrekare", M3: "metreküp" } as Record<string, string>,
   otherUnit: (u: string) => `Kaynak bu ürünün miktarını kilogramla değil, başka bir birimle veriyor (${u}). Bu yüzden ton ve kilo fiyatı gösterilmedi.`,
   redactedQuantity: "Kilo fiyatlarını dikkatle kullan: USITC'ye göre Census bazı miktarları gizlilik nedeniyle işaretlemeden siliyor. Böyle bir durumda kilo fiyatı olduğundan yüksek çıkar.",
-  missing: { eurostat: "AB ülkeleri şu an alınamadı.", hmrc: "Birleşik Krallık verisi şu an alınamadı.", census: "ABD verisi şu an alınamadı." } as Record<SourceId, string>,
+  missing: { eurostat: "AB ülkeleri şu an alınamadı.", hmrc: "Birleşik Krallık verisi şu an alınamadı.", census: "ABD verisi şu an alınamadı.", turkiye: "Türkiye'nin ihracat verisi (Eurostat, DS-059341) şu an alınamadı. Diğer bilgiler etkilenmedi." } as Record<SideSource, string>,
+  exports: (y: number) => `Türkiye bu ürünü hangi ülkelere satıyor? ${y}`,
+  exportsTitle: "Türkiye bu ürünü hangi ülkelere satıyor?",
+  exportsNote: "Türkiye'nin kendi bildirdiği ihracat: FOB değer, euro, varış ülkesine göre. FOB, navlun ve sigortayı içermez. Bu sayfadaki ana ithalat rakamları ise alıcı ülkenin bildirdiği CIF değerlerdir (navlun ve sigorta dahil). İki tür rakam toplanmaz ve birebir karşılaştırılmaz.",
+  exportsSystem: "Ticaret sistemi (genel veya özel) kaynakta belirtilmiyor ve resmî olarak doğrulanmadı. TÜİK bültenindeki rakamlarla fark olabilir.",
+  exportsShareNote: "Pay = o ülkeye ihracat ÷ Türkiye'nin bu üründeki toplam ihracatı.",
+  exportsNone: "Kaynakta Türkiye'nin bu üründe son yıllara ait ihracat kaydı yok. Bu, ihracatın sıfır olduğu anlamına gelmez.",
+  exportsSource: (u: string | null, f: string) => `Kaynak: Eurostat, DS-059341, Türkiye'nin bildirimi.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+  fobValue: "FOB değer (mn €)",
+  exportShare: "İhracat payı",
   country: "Ülke",
   value: (s: string) => `Değer (mn ${s})`,
   tonnes: "Miktar (ton)",
@@ -343,7 +352,7 @@ const en: typeof tr = {
   shareEUsupply: "EU share",
   shareHere: (c) => `Share: ${c}`,
   modeMethod: {
-    sell: "Sell mode uses two queries: the suppliers of the selected country for this product, and imports of the same product in all EU markets and the UK.",
+    sell: "Sell mode uses three pieces of information: the suppliers of the selected country for this product, imports of the same product in all EU markets and the UK, and exports as declared by Türkiye (Eurostat, DS-059341, FOB).",
     buy: "Buy mode uses two queries: the suppliers of the selected country for this product, and the countries selling this product to the EU as a whole (Eurostat, DS-045409).",
   },
   summary: {
@@ -387,7 +396,16 @@ const en: typeof tr = {
   unit: { DOZ: "dozens", NO: "number of items", PRS: "pairs", L: "litres", M2: "square metres", M3: "cubic metres" },
   otherUnit: (u) => `The source gives the quantity of this product in a unit other than kilograms (${u}). Tonnes and price per kg are therefore not shown.`,
   redactedQuantity: "Use the prices per kg with care: according to the USITC, the Census Bureau removes some quantities for confidentiality without marking them. In that case the price per kg looks higher than it is.",
-  missing: { eurostat: "EU countries are not available right now.", hmrc: "UK data is not available right now.", census: "US data is not available right now." },
+  missing: { eurostat: "EU countries are not available right now.", hmrc: "UK data is not available right now.", census: "US data is not available right now.", turkiye: "Türkiye's export data (Eurostat, DS-059341) is not available right now. The other information is not affected." },
+  exports: (y) => `Which countries does Türkiye sell this product to? ${y}`,
+  exportsTitle: "Which countries does Türkiye sell this product to?",
+  exportsNote: "Exports as declared by Türkiye: FOB value, euros, by country of destination. FOB does not include freight and insurance. The main import figures on this page are CIF values declared by the buying country (freight and insurance included). The two kinds of figures are not added together or compared one to one.",
+  exportsSystem: "The source does not state the trade system (general or special) and it has not been officially confirmed. Figures may differ from the TurkStat bulletin.",
+  exportsShareNote: "Share = exports to that country ÷ Türkiye's total exports of this product.",
+  exportsNone: "The source has no recent record of Türkiye exporting this product. This does not mean exports were zero.",
+  exportsSource: (u, f) => `Source: Eurostat, DS-059341, as declared by Türkiye.${u ? ` Updated by the source ${u}.` : ""} Retrieved ${f}.`,
+  fobValue: "FOB value (€M)",
+  exportShare: "Export share",
   country: "Country",
   value: (s) => `Value (${s}M)`,
   tonnes: "Quantity (t)",
@@ -440,6 +458,8 @@ export const SOURCE_URL: Record<SourceId, string> = {
   hmrc: "https://www.uktradeinfo.com/trade-data/ots-custom-table/",
   census: "https://www.census.gov/foreign-trade/reference/definitions/",
 };
+
+export const EXPORTS_URL = "https://ec.europa.eu/eurostat/databrowser/view/ds-059341/default/table?lang=en";
 
 export function formatters(lang: Lang) {
   const locale = lang === "tr" ? "tr-TR" : "en-GB";

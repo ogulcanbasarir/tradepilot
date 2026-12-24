@@ -229,7 +229,7 @@ test("ABD sayfası: anahtar yoksa nedeni söylenir, yan kaynak çökerse sayfa a
   const log = console.error;
   console.error = () => {};
   const alone = await getMarket("030384", "US", "sell").finally(() => { console.error = log; });
-  assert.deepEqual([alone.value, alone.markets, alone.missing], [9116372, null, ["eurostat", "hmrc"]]);
+  assert.deepEqual([alone.value, alone.markets, alone.missing], [9116372, null, ["eurostat", "hmrc", "turkiye"]]);
   delete process.env.CENSUS_API_KEY;
   const res = await page();
   assert.deepEqual([res.status, (await res.json()).error], [503, "noKey"]);

@@ -1,5 +1,5 @@
 // Kaynakları birleştirir. Seçilen ülkenin ithalatı iki modda da gerekir; yanına satışta diğer pazarlar,
-// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir. ABD (dolar) yalnızca kendi sayfasında görünür,
+// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir. Satışta Türkiye'nin kendi FOB ihracatı da ayrı bir tablo olarak gelir. ABD (dolar) yalnızca kendi sayfasında görünür,
 // AB ve Birleşik Krallık'ın karşılaştırma tablosuna satır olarak girmez.
 import { shareOf } from "./calc";
 import { getUsDetail } from "./census";
@@ -7,11 +7,12 @@ import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eur
 import { getUkDetail, ukMarketRow } from "./hmrc";
 import { descriptionsAgree } from "./hs";
 import { tariffOf } from "./tariff";
-import { SourceError, type Detail, type Market, type Markets, type Mode, type SourceId, type Sources } from "./types";
+import { getTurkiyeExports } from "./turkiye";
+import { SourceError, type Detail, type Market, type Markets, type Mode, type SideSource, type Sources } from "./types";
 
 type Side = { description: string; markets: Markets | null; sources: Sources | null };
 
-export function combine(hs: string, country: string, mode: Mode, detail: Detail, side: Side | null, uk: Detail | null, missing: SourceId[]): Market {
+export function combine(hs: string, country: string, mode: Mode, detail: Detail, side: Side | null, uk: Detail | null, missing: SideSource[]): Market {
   const warnings = [...detail.warnings];
   const year = side?.markets?.year ?? side?.sources?.year ?? null;
   if (detail.year !== null && year !== null && detail.year < year) warnings.push({ type: "staleYear", year: detail.year, latest: year });
@@ -45,17 +46,18 @@ async function getSide(hs: string, mode: Mode): Promise<Side> {
 export async function getMarket(hs: string, country: string, mode: Mode): Promise<Market> {
   const isUk = country === "GB";
   // Yan kaynak cevap vermezse sayfa yine açılır, ekranda eksik olduğu yazılır.
-  const [detail, side, uk] = await Promise.allSettled([
+  const [detail, side, uk, turkiye] = await Promise.allSettled([
     isUk ? getUkDetail(hs) : country === "US" ? getUsDetail(hs) : getEurostatDetail(hs, country),
     getSide(hs, mode),
     !isUk && mode === "sell" ? getUkDetail(hs) : Promise.resolve(null),
+    mode === "sell" ? getTurkiyeExports(hs) : Promise.resolve(null),
   ]);
   if (detail.status === "rejected") throw detail.reason;
 
   const unknown = side.status === "rejected" && side.reason instanceof SourceError && side.reason.kind === "noProduct";
   if (unknown && detail.value.year === null) throw side.reason;
 
-  const missing: SourceId[] = [];
+  const missing: SideSource[] = [];
   if (side.status === "rejected" && !unknown) {
     console.error("Yan kaynak hatası:", side.reason);
     missing.push("eurostat");
@@ -64,6 +66,11 @@ export async function getMarket(hs: string, country: string, mode: Mode): Promis
     console.error("Yan kaynak hatası:", uk.reason);
     missing.push("hmrc");
   }
+  if (turkiye.status === "rejected") {
+    console.error("Yan kaynak hatası:", turkiye.reason);
+    missing.push("turkiye");
+  }
   const ukDetail = isUk ? detail.value : uk.status === "fulfilled" ? uk.value : null;
-  return combine(hs, country, mode, detail.value, side.status === "fulfilled" ? side.value : null, ukDetail, missing);
+  const market = combine(hs, country, mode, detail.value, side.status === "fulfilled" ? side.value : null, ukDetail, missing);
+  return mode === "sell" ? { ...market, exports: turkiye.status === "fulfilled" ? turkiye.value : null } : market;
 }

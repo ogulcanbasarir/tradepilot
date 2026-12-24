@@ -6,7 +6,7 @@ import { eurostatProvider } from "../lib/providers/eurostat";
 import { turkiyeProvider } from "../lib/providers/eurostatTurkiye";
 import type { TradeQuery, TradeRecord } from "../lib/providers/types";
 import { SourceError } from "../lib/types";
-import { json, network } from "./fixtures";
+import { json, network, reply, table } from "./fixtures";
 
 const real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; });
@@ -21,17 +21,6 @@ TH 135993 39000 108076 24000|TM 14378 3000 - -|UA 64226 11230 17175 2490|US 5634
 const IMPORT = "WORLD 17608 3154 783 3|EXT_EU 17608 3154 783 3|CN - - 783 3|GB 17608 3154 - -|VA - - - -";
 const MONTHS = "WORLD 3128503 401970 2244001 289085 2957341 381072|DE 124403 13232 117886 12749 3603 482|US 544244 68203 643102 79176 918017 114190";
 
-const table = (text: string) => new Map(text.split(/[|\n]/).map((l) => { const [code, ...v] = l.split(" "); return [code, v.map((x) => (x === "-" ? null : Number(x)))] as const; }));
-
-// Canlı cevabın boyut sırasıyla aynı biçimde kurar. Kaynak, boş olan son dönemleri de listede gösterir.
-function reply(rows: Map<string, (number | null)[]>, times: string[], ask: { flow: string; freq?: string; product?: string }) {
-  const partner = [...rows.keys()], time = [...times, ...(ask.freq === "M" ? ["2026-10"] : ["2026"])];
-  const value: Record<string, number> = {};
-  partner.forEach((p, i) => ["VALUE_EUR", "QUANTITY_KG"].forEach((_, k) => times.forEach((_, t) => { const v = rows.get(p)![t * 2 + k]; if (v !== null) value[(i * 2 + k) * time.length + t] = v; })));
-  const dim = (codes: string[]) => ({ category: { index: Object.fromEntries(codes.map((c, i) => [c, i])), label: {} } });
-  const all: Record<string, string[]> = { freq: [ask.freq ?? "A"], reporter: ["TR"], partner, product: [ask.product ?? "030384"], flow: [ask.flow], indicators: ["VALUE_EUR", "QUANTITY_KG"], time };
-  return { version: "2.0", class: "dataset", updated: "2026-12-16T11:00:00+0100", value, id: Object.keys(all), size: Object.values(all).map((c) => c.length), dimension: Object.fromEntries(Object.entries(all).map(([k, c]) => [k, dim(c)])) };
-}
 let asked: URL[] = [];
 const answer = (body: unknown, status = 200) => { asked = []; globalThis.fetch = (async (u: string) => { asked.push(new URL(u)); return json(body, status); }) as typeof fetch; };
 const ask = (change: Partial<TradeQuery> = {}): TradeQuery => ({ hs6: "030384", reporters: ["TR"], partners: "all", flow: "export", freq: "A", from: "2024-01-01", to: "2025-01-01", ...change });

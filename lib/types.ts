@@ -1,6 +1,7 @@
 // Veri kaynaklarının ortak biçimi. Yeni bir kaynak eklenince o da verisini bu biçime çevirir.
 export type Currency = "€" | "£" | "$";
 export type SourceId = "eurostat" | "hmrc" | "census";
+export type SideSource = SourceId | "turkiye"; // turkiye: Türkiye'nin kendi ihracatı (Eurostat DS-059341)
 export type Mode = "sell" | "buy";
 
 export type Supplier = {
@@ -45,6 +46,18 @@ export type SourceRow = {
   shareHere: number | null; // seçilen ülkenin ithalatındaki payı; kayıt yoksa null
 };
 export type Sources = { year: number | null; total: number | null; price: number | null; rows: SourceRow[] };
+
+// Satış modu: Türkiye'nin kendi bildirdiği ihracat (FOB, euro). İthalat rakamlarıyla toplanmaz.
+export type ExportRow = {
+  code: string; // varış ülkesi
+  value: number | null; // null: kaynakta yok veya gizli
+  tonnes: number | null;
+  price: number | null; // FOB, kilo başına
+  share: number | null; // payda: Türkiye'nin bu üründeki toplam ihracatı
+  change: number | null;
+  annual: number | null;
+};
+export type TurkiyeExports = { year: number | null; total: number | null; provisional: boolean; rows: ExportRow[]; updated: string | null; fetched: string };
 
 // Ekranda gösterilen veri uyarıları
 export type Warning =
@@ -91,7 +104,8 @@ export type Market = Detail & {
   markets: Markets | null; // yalnızca satış modunda istenir
   sources: Sources | null; // yalnızca alım modunda istenir
   tariff: Tariff;
-  missing: SourceId[]; // şu an ulaşılamayan yan kaynaklar
+  missing: SideSource[]; // şu an ulaşılamayan yan kaynaklar
+  exports?: TurkiyeExports | null; // yalnızca satış modunda; null: kaynak cevap vermedi
 };
 
 // noProduct: kaynak bu ürün kodunu tanımıyor. busy: kaynağın istek sınırı doldu.

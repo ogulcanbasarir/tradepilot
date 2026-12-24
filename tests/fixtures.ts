@@ -75,6 +75,25 @@ export const ukRows = (years: number[], change: Record<string, unknown> = {}) =>
   value: years.flatMap((Year) => UK[Year].map(([code, NetMass, Value]) => ({ SuppressionIndex: 0, NetMass, Value, Commodity, Date: { Year }, Country: { CountryCodeAlpha: code, CountryName: code }, ...change }))),
 });
 
+// Türkiye'nin 0302.84 ihracatı (Eurostat DS-059341): ülke, 2024 euro, 2024 kg, 2025 euro, 2025 kg
+export const TR_EXPORTS = `WORLD 274344445 53881576 274817995 40524441|AE 17358557 3354254 21190069 2922816|AZ 470939 96972 498063 81837|BG 680632 146504 786339 120870|BH 394953 68030 414149 58480|BY 3569 490 - -|CA 89357 12496 310713 39576|CO - - 5509 1000
+DE 105357 17354 73072 9624|DO 29956 4210 88922 13300|ES 17413340 3928921 3600581 619556|FR 2483504 503817 2395679 357636|GB 32175258 6580248 41242714 6096558|GE 1033633 205520 1195616 170580|GR 39685596 8837968 40647485 6916061|IE 20629 3852 46089 7882
+IL 3628142 566545 - -|IQ 149990 26520 689467 101530|IT 36370221 7676429 35000721 5482019|JO 612647 102550 717862 95080|KW 13985239 2250820 16173487 1960050|KZ 540731 82400 604988 85230|LB 2658169 699778 3333326 600290|LT 544953 95805 375702 58531
+NG 8078 1000 4054 600|NL 28667711 5354911 32214204 4550689|PL 324 66 - -|PT 10053927 1895622 6230501 803504|QA 9818318 1849580 9886477 1429780|QU 1518350 349230 1944407 351139|RO 2292849 419484 1864550 262127|RU 12601711 2157394 12589620 1733556
+SG 82729 10245 79440 8454|SI 1465047 293826 1492064 226061|SY 115871 27195 856220 155620|TH 5187 250 - -|UA 3487105 728789 3493769 559339|US 33640678 5508251 34550560 4614906|UZ 151188 24250 221576 30160`;
+
+export const table = (text: string) => new Map(text.split(/[|\n]/).map((l) => { const [code, ...v] = l.split(" "); return [code, v.map((x) => (x === "-" ? null : Number(x)))] as const; }));
+
+// Canlı cevabın boyut sırasıyla aynı biçimde kurar. Kaynak, boş olan son dönemleri de listede gösterir.
+export function reply(rows: Map<string, (number | null)[]>, times: string[], ask: { flow: string; freq?: string; product?: string }) {
+  const partner = [...rows.keys()], time = [...times, ...(ask.freq === "M" ? ["2026-10"] : ["2026"])];
+  const value: Record<string, number> = {};
+  partner.forEach((p, i) => ["VALUE_EUR", "QUANTITY_KG"].forEach((_, k) => times.forEach((_, t) => { const v = rows.get(p)![t * 2 + k]; if (v !== null) value[(i * 2 + k) * time.length + t] = v; })));
+  const dim = (codes: string[]) => ({ category: { index: Object.fromEntries(codes.map((c, i) => [c, i])), label: {} } });
+  const all: Record<string, string[]> = { freq: [ask.freq ?? "A"], reporter: ["TR"], partner, product: [ask.product ?? "030384"], flow: [ask.flow], indicators: ["VALUE_EUR", "QUANTITY_KG"], time };
+  return { version: "2.0", class: "dataset", updated: "2026-12-16T11:00:00+0100", value, id: Object.keys(all), size: Object.values(all).map((c) => c.length), dimension: Object.fromEntries(Object.entries(all).map(([k, c]) => [k, dim(c)])) };
+}
+
 // Sahte ağ: hangi sorguların gittiğini de kaydeder. Test bitince gerçek fetch geri konmalıdır.
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", date: "Thu, 24 Dec 2026 16:00:00 GMT" } });
 const PAIR = ["VALUE_IN_EUROS", "QUANTITY_IN_100KG"];
@@ -88,17 +107,18 @@ const markets = () => jsonStat({ reporter: EU, partner: ["WORLD", "TR"], product
 const sources = () => jsonStat({ reporter: ["EU27_2020"], partner: ["INT_EU27_2020", "EXT_EU27_2020", "GR", "TR", "MA"], product: ["030284"], indicators: PAIR, time: ["2024", "2025"] },
   ({ partner, indicators }) => ({ INT_EU27_2020: 500, EXT_EU27_2020: 500, GR: 500, TR: 400, MA: 100 })[partner]! / (indicators === "VALUE_IN_EUROS" ? 1 : 1000));
 
-type Kind = "detail" | "markets" | "sources" | "month" | "uk";
+type Kind = "detail" | "markets" | "sources" | "exports" | "month" | "uk";
 export function network(answer: Partial<Record<Kind, () => Response | Promise<Response>>> = {}) {
   const seen: Kind[] = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = decodeURIComponent(String(input));
-    const kind: Kind = url.includes("eurostat") ? (url.includes("reporter=EU27_2020") ? "sources" : url.includes("reporter=") ? "detail" : "markets") : url.includes("LastMonth") ? "month" : "uk";
+    const kind: Kind = url.includes("DS-059341") ? "exports" : url.includes("eurostat") ? (url.includes("reporter=EU27_2020") ? "sources" : url.includes("reporter=") ? "detail" : "markets") : url.includes("LastMonth") ? "month" : "uk";
     seen.push(kind);
     if (answer[kind]) return answer[kind]!();
     if (kind === "detail") return json(germanBass());
     if (kind === "markets") return json(markets());
     if (kind === "sources") return json(sources());
+    if (kind === "exports") return json(reply(table(TR_EXPORTS), ["2024", "2025"], { flow: "2", product: "030284" }));
     if (kind === "month") return json({ value: [{ LastMonth: 202610 }] });
     return json(ukRows([2024, 2025]));
   }) as typeof fetch;

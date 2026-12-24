@@ -35,7 +35,8 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
 | `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. ABD ekranı bu yapıyı kullanır, AB ve İngiltere eski yolu |
 | `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister |
-| `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341), ekranda henüz yok |
+| `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341) |
+| `lib/turkiye.ts` | Satış modundaki "Türkiye hangi ülkelere satıyor" tablosunun hesabı |
 | `lib/census.ts` | Census kayıtlarını ABD ekranının biçimine çevirir |
 | `data/census-countries.json` | Census ülke kodlarının ISO karşılığı (Schedule C) |
 | `app/api/providers/` | Kaynakları canlı deneme adresi, yalnızca geliştirme modunda |
@@ -54,9 +55,9 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 
 ## Verinin sınırları
 
-- AB ülkelerinin, İngiltere'nin ve ABD'nin ithalatı vardır. Türkiye'nin kendi verisi ekranda henüz yoktur.
+- AB ülkelerinin, İngiltere'nin ve ABD'nin ithalatı vardır. Türkiye'nin yalnızca ihracatı gösterilir, ithalatı ekranda yoktur.
 - Birleşik Krallık rakamları sterlin, ABD rakamları dolardır. Euroya çevrilmez, aynı toplama veya sıralamaya girmez.
-- Yalnızca ithalat gösterilir. İhracat değeri ve ticaret dengesi hesaplanmaz.
+- Ülkelerin ithalatı (CIF) ve Satış modunda Türkiye'nin ihracatı (FOB) ayrı tablolarda gösterilir. İkisi toplanmaz, ticaret dengesi hesaplanmaz.
 - Gelen cevap istenen ürüne ait değilse veya biçimi bozuksa sonuç gösterilmez.
 - Eurostat'ta ülke, AB dışından ithalatta menşe ülkesi, AB içi alımda sevk ülkesidir. HMRC'de sevkiyat ülkesi, Census'ta menşe ülkesidir.
 - Değerler CIF'tir, FOB ihracat fiyatıyla doğrudan karşılaştırılamaz.
