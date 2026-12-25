@@ -1,5 +1,6 @@
 "use client";
 // Seçilen ürün ve ülkenin sonuçları. Satış ve alım modları farklı tablo, grafik ve değerlendirme gösterir.
+import { buyersFor, CHECKED, type Buyer } from "@/lib/buyers";
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
 import { COMTRADE, countryName } from "@/lib/countries";
@@ -78,8 +79,32 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       <p className="muted">{t.exportsNone}</p>
     </section>
   ));
+  // Elle hazırlanmış örnek firma listesi. Listede olmayan üründe kart hiç çıkmaz.
+  const buyers = buyersFor(market.hs, market.country);
+  const buyerList = (list: Buyer[]) => (
+    <ul className="buyers">
+      {list.map((b) => (
+        <li key={b.name}>
+          <div><b>{b.name}</b><small>{[b.city, name(b.country), t.buyers.region[b.region]].filter(Boolean).join(", ")}</small></div>
+          <span>{b.role[lang]}</span>
+          <p>{b.note[lang]} <a href={b.source} target="_blank" rel="noopener noreferrer">{t.buyers.source}: {new URL(b.source).hostname.replace("www.", "")}</a></p>
+        </li>
+      ))}
+    </ul>
+  );
+  const buyersCard = !buy && buyers.here.length + buyers.others.length > 0 && (
+    <section className="card">
+      <div className="section-head"><h2>{t.buyers.title}</h2></div>
+      <p className="muted">{t.buyers.note}</p>
+      <h3>{here}</h3>
+      {buyers.here.length ? buyerList(buyers.here) : <p>{t.buyers.none}</p>}
+      {buyers.others.length > 0 && <><h3>{t.buyers.others}</h3>{buyerList(buyers.others)}</>}
+      <p className="muted source">{t.buyers.checked(f.date(CHECKED))}</p>
+    </section>
+  );
   const side = (
     <>
+      {buyersCard}
       {!buy && exports?.year !== null && <MonthlyCard hs={market.hs} source="turkiye" lang={lang} />}
       {exportTable}
       {buy ? sourceTable : marketTable}

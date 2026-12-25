@@ -142,6 +142,14 @@ summary { color: var(--blue); font-size: 14px; cursor: pointer; min-height: 28px
 .badge.neutral { background: light-dark(#e5eaf0, #2a323b); color: light-dark(#374553, #c8d1da); }
 .rules { margin: 4px 0 0; padding-inline-start: 18px; font-size: 14px; color: var(--muted); max-width: 100ch; }
 
+/* Örnek firmalar */
+h3 { margin: 18px 0 6px; font-size: 14px; line-height: 1.4; font-weight: 600; color: var(--muted); }
+.buyers { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.buyers li { display: grid; grid-template-columns: 230px 190px minmax(0, 1fr); align-items: baseline; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.buyers b { display: block; font-size: 15px; font-weight: 600; }
+.buyers small { color: var(--muted); font-size: 13px; }
+.buyers a { white-space: nowrap; }
+
 /* Tablo */
 .scroll { overflow-x: auto; margin-top: 12px; }
 .more { margin-top: 12px; }
@@ -184,6 +192,8 @@ footer p + p { margin-top: 6px; }
   .bar .wrap { grid-template-columns: 1fr 1fr; }
   .bar .pick { grid-column: 1 / -1; order: -1; }
   .charts { grid-template-columns: minmax(0, 1fr); }
+  .buyers li { grid-template-columns: minmax(0, 1fr); padding: 14px 0; }
+  .buyers a { display: inline-block; padding-block: 4px; }
   .stack .link { min-height: 32px; }
 }
 @media (max-width: 560px) {

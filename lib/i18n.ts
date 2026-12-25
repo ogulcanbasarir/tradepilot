@@ -1,4 +1,5 @@
 // Ekrandaki bütün yazılar. Bir yazıyı değiştirmek için iki dilde de burayı düzenle.
+import type { Region } from "./buyers";
 import type { Form } from "./hs";
 import type { MonthlySource, SideSource, SourceId } from "./types";
 
@@ -193,6 +194,15 @@ const tr = {
   exportsShareNote: "Pay = o ülkeye ihracat ÷ Türkiye'nin bu üründeki toplam ihracatı.",
   exportsNone: "Kaynakta Türkiye'nin bu üründe son yıllara ait ihracat kaydı yok. Bu, ihracatın sıfır olduğu anlamına gelmez.",
   exportsSource: (u: string | null, f: string) => `Kaynak: Eurostat, DS-059341, Türkiye'nin bildirimi.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+  buyers: {
+    title: "Örnek alıcı ve ithalatçı firmalar (Pilot)",
+    note: "Bu liste tüm pazarı kapsamaz; kamuya açık kaynaklardan doğrulanmış örnek firmalardır. Aktif alım veya güvenilirlik garantisi değildir.",
+    none: "Bu ülke için pilot firma kaydı yok.",
+    others: "Diğer ülkeler",
+    region: { europe: "Avrupa", northAmerica: "Kuzey Amerika", middleEast: "Orta Doğu" } as Record<Region, string>,
+    source: "Kaynak",
+    checked: (d: string) => `Kaynak sayfaları ${d} tarihinde kontrol edildi.`,
+  },
   monthly: {
     title: { turkiye: "Aylık eğilim ve mevsimsellik: Türkiye'nin toplam ihracatı", census: "Aylık eğilim ve mevsimsellik: ABD'nin toplam ithalatı" } as Record<MonthlySource, string>,
     value: { turkiye: "FOB değer, milyon €, bütün ülkelere.", census: "Genel ithalat, CIF değer, milyon $, bütün ülkelerden." } as Record<MonthlySource, string>,
@@ -439,6 +449,15 @@ const en: typeof tr = {
   exportsShareNote: "Share = exports to that country ÷ Türkiye's total exports of this product.",
   exportsNone: "The source has no recent record of Türkiye exporting this product. This does not mean exports were zero.",
   exportsSource: (u, f) => `Source: Eurostat, DS-059341, as declared by Türkiye.${u ? ` Updated by the source ${u}.` : ""} Retrieved ${f}.`,
+  buyers: {
+    title: "Sample buyers and importers (Pilot)",
+    note: "This list does not cover the whole market; these are sample companies verified from public sources. It is not a guarantee of active buying or reliability.",
+    none: "There is no pilot company record for this country.",
+    others: "Other countries",
+    region: { europe: "Europe", northAmerica: "North America", middleEast: "Middle East" },
+    source: "Source",
+    checked: (d) => `Source pages were checked on ${d}.`,
+  },
   monthly: {
     title: { turkiye: "Monthly trend and seasonality: Türkiye's total exports", census: "Monthly trend and seasonality: total US imports" },
     value: { turkiye: "FOB value, € million, to all countries.", census: "General imports, CIF value, $ million, from all countries." },

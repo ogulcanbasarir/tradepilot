@@ -39,6 +39,7 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/detail.ts` | Yıllık kayıtlardan ülke ekranı hesabı (Census ve Comtrade) |
 | `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341) |
 | `lib/turkiye.ts` | Satış modundaki "Türkiye hangi ülkelere satıyor" tablosunun hesabı |
+| `data/buyers-pilot.json`, `lib/buyers.ts` | Satış modundaki örnek firma kartı (pilot, elle hazırlandı: levrek ve bal). Yalnızca firma adı ve kamuya açık kaynak; kişi, e-posta ve telefon eklenmez |
 | `lib/monthly.ts` | Aylık eğilim ve mevsimsellik kartı: Türkiye ihracatı (FOB €) ve ABD ithalatı (CIF $) |
 | `lib/census.ts` | Census kayıtlarını ABD ekranının biçimine çevirir |
 | `data/census-countries.json` | Census ülke kodlarının ISO karşılığı (Schedule C) |
