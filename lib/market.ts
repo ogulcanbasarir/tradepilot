@@ -1,8 +1,10 @@
 // Kaynakları birleştirir. Seçilen ülkenin ithalatı iki modda da gerekir; yanına satışta diğer pazarlar,
-// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir. Satışta Türkiye'nin kendi FOB ihracatı da ayrı bir tablo olarak gelir. ABD (dolar) yalnızca kendi sayfasında görünür,
+// alımda AB'ye satan ülkeler ayrı bir sorguyla eklenir. Satışta Türkiye'nin kendi FOB ihracatı da ayrı bir tablo olarak gelir. ABD ve UN Comtrade ülkeleri (dolar) yalnızca kendi sayfasında görünür,
 // AB ve Birleşik Krallık'ın karşılaştırma tablosuna satır olarak girmez.
 import { shareOf } from "./calc";
 import { getUsDetail } from "./census";
+import { getComtradeDetail } from "./comtrade";
+import { COMTRADE } from "./countries";
 import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eurostat";
 import { getUkDetail, ukMarketRow } from "./hmrc";
 import { descriptionsAgree } from "./hs";
@@ -15,7 +17,7 @@ type Side = { description: string; markets: Markets | null; sources: Sources | n
 export function combine(hs: string, country: string, mode: Mode, detail: Detail, side: Side | null, uk: Detail | null, missing: SideSource[]): Market {
   const warnings = [...detail.warnings];
   const year = side?.markets?.year ?? side?.sources?.year ?? null;
-  if (detail.year !== null && year !== null && detail.year < year) warnings.push({ type: "staleYear", year: detail.year, latest: year });
+  if (detail.year !== null && year !== null && detail.year < year && !warnings.some((w) => w.type === "oldRecord")) warnings.push({ type: "staleYear", year: detail.year, latest: year });
   if (side?.markets?.withoutData.length) warnings.push({ type: "importersIncomplete", codes: side.markets.withoutData });
   if (side && detail.source === "hmrc" && !descriptionsAgree(side.description, detail.description)) warnings.push({ type: "descriptionMismatch" });
 
@@ -47,7 +49,7 @@ export async function getMarket(hs: string, country: string, mode: Mode): Promis
   const isUk = country === "GB";
   // Yan kaynak cevap vermezse sayfa yine açılır, ekranda eksik olduğu yazılır.
   const [detail, side, uk, turkiye] = await Promise.allSettled([
-    isUk ? getUkDetail(hs) : country === "US" ? getUsDetail(hs) : getEurostatDetail(hs, country),
+    isUk ? getUkDetail(hs) : country === "US" ? getUsDetail(hs) : Object.hasOwn(COMTRADE, country) ? getComtradeDetail(hs, country) : getEurostatDetail(hs, country),
     getSide(hs, mode),
     !isUk && mode === "sell" ? getUkDetail(hs) : Promise.resolve(null),
     mode === "sell" ? getTurkiyeExports(hs) : Promise.resolve(null),

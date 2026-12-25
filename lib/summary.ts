@@ -4,7 +4,7 @@ import { evaluate, type Finding } from "./analysis";
 import { cheapestSupplier, rankOf } from "./calc";
 import { countryName } from "./countries";
 import { formatters, TEXT, type Lang } from "./i18n";
-import type { Market } from "./types";
+import { byOrigin, type Market } from "./types";
 
 export function summaryOf(market: Market, lang: Lang): string[] {
   const { year, value, change, price, currency, suppliers } = market;
@@ -23,7 +23,7 @@ export function summaryOf(market: Market, lang: Lang): string[] {
     // Satışta kullanıcı Türkiye'nin yerini arar. Türkiye zaten birinciyse aynı bilgi tekrarlanmaz.
     const turkiye = suppliers.find((s) => s.code === "TR");
     const rank = rankOf(suppliers, "TR");
-    const origin = market.source === "census"; // Census menşei, diğer ekranlar doğrudan gelişi ölçer
+    const origin = byOrigin(market.source); // Census ve Comtrade menşei, diğer ekranlar doğrudan gelişi ölçer
     lines.push(turkiye && rank ? (origin ? t.turkiyeOrigin : t.turkiye)(f.money(turkiye.value, currency), f.share(turkiye.share), rank) : origin ? t.noTurkiyeOrigin : t.noTurkiye);
   }
   return lines;
@@ -47,7 +47,7 @@ export function findingText(x: Finding, market: Market, lang: Lang): { title: st
     };
     case "size": return { title: t.size, text: t.sizeText(x.rank, x.of, f.share(x.share)) };
     case "position": return { title: t.position, text: t.positionText(f.share(x.share), x.rank, x.before === null ? null : f.share(x.before), x.before === null ? 0 : x.share - x.before, f.points(x.before === null ? 0 : x.share - x.before)) };
-    case "noPosition": return { title: t.position, text: TEXT[lang].summary[market.source === "census" ? "noTurkiyeOrigin" : "noTurkiye"] };
+    case "noPosition": return { title: t.position, text: TEXT[lang].summary[byOrigin(market.source) ? "noTurkiyeOrigin" : "noTurkiye"] };
     case "priceTR": return { title: t.priceTR, text: t.priceText(f.perKg(x.price, c), x.diff, f.pct(Math.abs(x.diff))) };
     case "leader": return { title: market.mode === "buy" ? t.dependence : t.competition, text: t.leaderText(name(x.code), f.share(x.share), f.share(x.top3)) };
     case "cheapest": return { title: t.cheapest, text: `${name(x.code)}: ${t.priceText(f.perKg(x.price, c), x.diff, f.pct(Math.abs(x.diff)))}${x.regular ? ` ${t.regularOne}` : ""}` };

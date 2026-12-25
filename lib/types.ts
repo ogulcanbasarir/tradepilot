@@ -1,6 +1,8 @@
 // Veri kaynaklarının ortak biçimi. Yeni bir kaynak eklenince o da verisini bu biçime çevirir.
 export type Currency = "€" | "£" | "$";
-export type SourceId = "eurostat" | "hmrc" | "census";
+export type SourceId = "eurostat" | "hmrc" | "census" | "comtrade";
+// Census ve Comtrade ülkeyi menşeye göre yazar; Eurostat AB içinde, HMRC ise her zaman gönderen ülkeyi yazar.
+export const byOrigin = (source: SourceId): boolean => source === "census" || source === "comtrade";
 export type SideSource = SourceId | "turkiye"; // turkiye: Türkiye'nin kendi ihracatı (Eurostat DS-059341)
 export type Mode = "sell" | "buy";
 
@@ -82,6 +84,8 @@ export type Warning =
   | { type: "priceCoverage"; percent: number } // miktarı bilinmeyen pay yüksek, ortalama fiyat verilmedi
   | { type: "otherUnit"; unit: string } // kaynak miktarı kilogramla vermiyor
   | { type: "redactedQuantity" } // kaynak bazı miktarları işaretlemeden silmiş olabilir
+  | { type: "noQuantity" } // kaynak bazı miktarları vermiyor veya kendisi tahmin ediyor
+  | { type: "oldRecord"; year: number } // ülke bu ürünü yıllardır bildirmemiş
   | { type: "unspecified"; percent: number } // ülkesi belirtilmeyen ticaretin payı
   | { type: "importersIncomplete"; codes: string[] } // o yıl kaydı olmayan ülkeler
   | { type: "descriptionMismatch" }; // iki kaynağın ürün tanımı uyuşmuyor
@@ -105,6 +109,7 @@ export type Detail = {
   latestMonth: number | null; // yayımlanan son ay, örnek: 202610
   fetched: string; // bizim çektiğimiz an
   measures?: Measure[]; // kaynak birden çok ölçü veriyorsa
+  valuation?: "CIF" | "FOB" | "UNKNOWN"; // yalnızca Comtrade: değerleme ülkeden ülkeye değişir
 };
 
 // Kodun Türk Gümrük Tarife Cetveli'ndeki karşılığı. name ve text null ise kod o cetvelde yok.

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof SourceError) {
       if (error.kind !== "noProduct") console.error("Kaynak hatası:", error.message);
-      return NextResponse.json({ error: error.kind, tariff: tariffOf(hs) }, { status: STATUS[error.kind] });
+      return NextResponse.json({ error: error.kind === "noKey" && error.source === "comtrade" ? "noKeyComtrade" : error.kind, tariff: tariffOf(hs) }, { status: STATUS[error.kind] });
     }
     console.error("Beklenmeyen hata:", error);
     return NextResponse.json({ error: "app" }, { status: 500 });

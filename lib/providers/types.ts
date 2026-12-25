@@ -1,7 +1,7 @@
 // Bütün veri kaynaklarının ortak dili. Alanlar db/migrations/0001_init.sql içindeki trade_records ile eşleşir.
 // Kaynağın söylemediği veya emin olmadığımız bilgi "unknown" yazılır, tahmin edilmez.
 // eurostat_ds059341: AB dışı ülkelerin kendi bildirdiği ticaret (Türkiye), eurostat_comext: AB ülkelerininki (DS-045409)
-export type SourceKey = "eurostat_comext" | "eurostat_ds059341" | "uk_hmrc" | "tr_tuik" | "us_census";
+export type SourceKey = "eurostat_comext" | "eurostat_ds059341" | "uk_hmrc" | "tr_tuik" | "us_census" | "un_comtrade";
 export type Flow = "import" | "export";
 export type FlowDetail = "total" | "general_imports" | "imports_for_consumption" | "domestic_exports" | "re_exports";
 export type Valuation = "FOB" | "CIF" | "FAS" | "CUSTOMS" | "OTHER" | "UNKNOWN";

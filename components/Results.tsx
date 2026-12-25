@@ -2,8 +2,8 @@
 // Seçilen ürün ve ülkenin sonuçları. Satış ve alım modları farklı tablo, grafik ve değerlendirme gösterir.
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
-import { countryName } from "@/lib/countries";
-import { CENSUS_NOTICE, EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
+import { COMTRADE, countryName } from "@/lib/countries";
+import { CENSUS_NOTICE, comtradeUrl, EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import { findingText, summaryOf } from "@/lib/summary";
 import type { ExportRow, Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
@@ -16,6 +16,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const { year, suppliers, currency, series, markets, sources, exports } = market;
   const buy = market.mode === "buy";
   const us = market.source === "census";
+  const un = market.source === "comtrade";
   const name = (code: string) => countryName(code, lang);
   const here = name(market.country);
   const sourceLine = t.source(market.source, market.latestMonth ? f.month(market.latestMonth) : market.updated && f.date(market.updated), f.date(market.fetched), year);
@@ -27,7 +28,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
     <>
       <DataTable<MarketRow>
         t={t} lang={lang} title={t.markets(markets.year)} rows={markets.rows} selected={market.country} onPick={onCountry} footer={eurostatLine}
-        notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : []), ...(us ? [t.usNote] : [])]}
+        notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : []), ...(us ? [t.usNote] : un ? [t.unNote(here)] : [])]}
         columns={[
           country(),
           // Sterlin satırı euro sıralamasına girmez, sona kalır.
@@ -43,7 +44,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   );
   const sourceTable = sources && sources.year !== null && sources.rows.length > 0 && (
     <DataTable<SourceRow>
-      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here), ...(us ? [t.usSourcesNote] : [])]}
+      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here), ...(us ? [t.usSourcesNote] : un ? [t.unSourcesNote(here)] : [])]}
       columns={[
         country(),
         { name: t.value("€"), sort: (r) => r.value, text: (r) => f.million(r.value) },
@@ -59,7 +60,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const exportTable = exports && (exports.year !== null && exports.rows.length > 0 ? (
     <DataTable<ExportRow>
         t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!}
-        notes={[t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
+        notes={[un ? t.unExportsNote(here) : t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
         columns={[
           country(),
           { name: t.fobValue, sort: (r) => r.value, text: (r) => (r.value === null ? "-" : f.million(r.value)) },
@@ -112,6 +113,8 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       case "priceCoverage": return t.priceCoverage(f.pct(w.percent));
       case "otherUnit": return t.otherUnit(t.unit[w.unit] ?? w.unit);
       case "redactedQuantity": return t.redactedQuantity;
+      case "noQuantity": return t.noQuantity;
+      case "oldRecord": return t.oldRecord(w.year);
       case "unspecified": return t.unspecified(f.pct(w.percent));
       case "importersIncomplete": return t.importersIncomplete(w.codes.map(name).join(", "), markets?.year ?? year);
       case "descriptionMismatch": return t.descriptionMismatch;
@@ -120,7 +123,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
 
   // ad, değer, kısa not, açıklama
   const facts: [string, string, string?, string?][] = [
-    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`, undefined, us ? t.basis : undefined],
+    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`, undefined, us ? t.basis : un ? t.unBasis[market.valuation ?? "UNKNOWN"] : undefined],
     [t.against(year - 1), f.change(market.change)],
     ...(buy
       ? ([
@@ -128,7 +131,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           [t.lowPrice, f.perKg(cheapest?.price ?? null, currency), cheapest ? `${name(cheapest.code)}, ${t.lowPriceNote}` : undefined],
         ] as [string, string, string?, string?][])
       : ([
-          [us ? t.shareTRorigin : t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
+          [us || un ? t.shareTRorigin : t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
           ...(turkiye ? [[t.priceTR, f.perKg(turkiye.price, currency)]] : []),
         ] as [string, string, string?, string?][])),
     [t.avgPrice, f.perKg(market.price, currency)],
@@ -145,7 +148,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       return !buy ? part : part !== null && part >= RULES.minShare ? s.prices[i] : null;
     }),
   }));
-  const noPrices = us && buy && detailLines.every((l) => l.values.every((v) => v === null)); // miktarı kg olmayan ürün
+  const noPrices = (us || un) && buy && detailLines.every((l) => l.values.every((v) => v === null)); // miktarı kg olmayan veya BM tahmini olan ürün
   const million = (v: number | null) => (v === null ? null : v / 1e6);
   const totalLines: Line[] = [
     { code: "total", name: t.total, values: series.map((s) => million(s.total)) },
@@ -175,7 +178,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         {summaryOf(market, lang).map((line) => <p key={line}>{line}</p>)}
         <p className="meta">
           <span>{t.period(year)}</span>
-          <a href={SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
+          <a href={un ? comtradeUrl(COMTRADE[market.country], market.hs, year) : SOURCE_URL[market.source]} target="_blank" rel="noopener noreferrer">{t.sourceLink[market.source]}</a>
         </p>
         {us && <p className="muted notice">{CENSUS_NOTICE}</p>}
       </section>
@@ -226,7 +229,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
             </ul>
             <details>
               <summary>{t.rulesTitle}</summary>
-              <ul className="rules">{(buy ? [...t.rulesBuy, ...(us ? [t.usAlternativeRule] : [])] : t.rulesSell).map((r) => <li key={r}>{r}</li>)}</ul>
+              <ul className="rules">{(buy ? [...t.rulesBuy, ...(us ? [t.usAlternativeRule] : un ? [t.unAlternativeRule] : [])] : t.rulesSell).map((r) => <li key={r}>{r}</li>)}</ul>
             </details>
           </section>
         )}
