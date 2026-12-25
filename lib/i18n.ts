@@ -1,6 +1,6 @@
 // Ekrandaki bütün yazılar. Bir yazıyı değiştirmek için iki dilde de burayı düzenle.
 import type { Form } from "./hs";
-import type { SideSource, SourceId } from "./types";
+import type { MonthlySource, SideSource, SourceId } from "./types";
 
 export type Lang = "tr" | "en";
 
@@ -185,6 +185,22 @@ const tr = {
   exportsShareNote: "Pay = o ülkeye ihracat ÷ Türkiye'nin bu üründeki toplam ihracatı.",
   exportsNone: "Kaynakta Türkiye'nin bu üründe son yıllara ait ihracat kaydı yok. Bu, ihracatın sıfır olduğu anlamına gelmez.",
   exportsSource: (u: string | null, f: string) => `Kaynak: Eurostat, DS-059341, Türkiye'nin bildirimi.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+  monthly: {
+    title: { turkiye: "Aylık eğilim ve mevsimsellik: Türkiye'nin toplam ihracatı", census: "Aylık eğilim ve mevsimsellik: ABD'nin toplam ithalatı" } as Record<MonthlySource, string>,
+    value: { turkiye: "FOB değer, milyon €, bütün ülkelere.", census: "Genel ithalat, CIF değer, milyon $, bütün ülkelerden." } as Record<MonthlySource, string>,
+    price: { turkiye: "FOB değer ÷ net ağırlık, €/kg, bütün ülkelere.", census: "CIF değer ÷ kilogram, $/kg, bütün ülkelerden." } as Record<MonthlySource, string>,
+    partial: (y: number, m: string, provisional: boolean) => `${y} kısmi yıl, son kayıt ${m}${provisional ? "; rakamlar geçici" : ""}.`,
+    partialName: (y: number) => `${y} (kısmi yıl)`,
+    provisional: (y: number) => `${y} rakamları geçici.`,
+    gap: "Boş aylarda kayıt yok, bu sıfır demek değildir.",
+    noKg: "Miktarı eksik aylarda fiyat çizilmez.",
+    show: "Grafikte gösterilen",
+    valueButton: "Değer",
+    priceButton: (s: string) => `Fiyat, ${s}/kg`,
+    year: "Yıl",
+    source: (id: MonthlySource, u: string | null, f: string) => `Kaynak: ${id === "turkiye" ? "Eurostat, DS-059341, Türkiye'nin bildirimi" : "US Census Bureau, International Trade API"}.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+    failed: "Aylık veri şu an alınamadı. Sayfadaki diğer bilgiler etkilenmedi.",
+  },
   fobValue: "FOB değer (mn €)",
   exportShare: "İhracat payı",
   country: "Ülke",
@@ -404,6 +420,22 @@ const en: typeof tr = {
   exportsShareNote: "Share = exports to that country ÷ Türkiye's total exports of this product.",
   exportsNone: "The source has no recent record of Türkiye exporting this product. This does not mean exports were zero.",
   exportsSource: (u, f) => `Source: Eurostat, DS-059341, as declared by Türkiye.${u ? ` Updated by the source ${u}.` : ""} Retrieved ${f}.`,
+  monthly: {
+    title: { turkiye: "Monthly trend and seasonality: Türkiye's total exports", census: "Monthly trend and seasonality: total US imports" },
+    value: { turkiye: "FOB value, € million, to all countries.", census: "General imports, CIF value, $ million, from all countries." },
+    price: { turkiye: "FOB value ÷ net weight, €/kg, to all countries.", census: "CIF value ÷ kilograms, $/kg, from all countries." },
+    partial: (y, m, provisional) => `${y} is a partial year, latest record ${m}${provisional ? "; figures are provisional" : ""}.`,
+    partialName: (y) => `${y} (partial year)`,
+    provisional: (y) => `Figures for ${y} are provisional.`,
+    gap: "Empty months have no record, which does not mean zero.",
+    noKg: "Months with missing quantities have no price.",
+    show: "Shown in the chart",
+    valueButton: "Value",
+    priceButton: (s) => `Price, ${s}/kg`,
+    year: "Year",
+    source: (id, u, f) => `Source: ${id === "turkiye" ? "Eurostat, DS-059341, as reported by Türkiye" : "US Census Bureau, International Trade API"}.${u ? ` Source updated ${u}.` : ""} Retrieved ${f}.`,
+    failed: "Monthly data is not available right now. The rest of the page is not affected.",
+  },
   fobValue: "FOB value (€M)",
   exportShare: "Export share",
   country: "Country",
@@ -483,6 +515,7 @@ export function formatters(lang: Lang) {
     points: (v: number) => `${num(Math.abs(v), 1)} ${lang === "tr" ? "puan" : "points"}`,
     perKg: (v: number | null, sign: string) => (v === null ? "-" : lang === "tr" ? `${num(v, 2)} ${sign}/kg` : `${sign}${num(v, 2)}/kg`),
     month: (v: number) => `${String(v % 100).padStart(2, "0")}.${Math.floor(v / 100)}`,
+    monthName: (m: number, length: "short" | "long") => new Date(2026, m - 1, 1).toLocaleDateString(locale, { month: length }),
     price: (v: number | null) => (v === null ? "-" : num(v, 2)),
     date: (v: string) => new Date(v).toLocaleDateString(locale),
   };

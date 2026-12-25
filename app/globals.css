@@ -59,6 +59,10 @@ input:hover, select:hover { border-color: var(--blue); }
 .segmented [aria-pressed="true"], .segmented [aria-pressed="true"]:hover { background: var(--blue); color: var(--on-blue); font-weight: 600; }
 .segmented :focus-visible { outline-offset: -4px; }
 .segmented [aria-pressed="true"]:focus-visible { outline-color: var(--on-blue); }
+.segmented.small { height: 34px; font-size: 14px; }
+.segmented.small button { padding: 0 12px; white-space: nowrap; }
+.segmented.small button:hover { text-decoration: none; }
+.segmented.small button:not([aria-pressed="true"]) { color: var(--ink); }
 .pick { position: relative; }
 .options { position: absolute; z-index: 5; top: 100%; inset-inline: 0; background: var(--bg); border: 1px solid var(--edge); border-top: 0; border-radius: 0 0 4px 4px; max-height: 336px; overflow: auto; box-shadow: 0 6px 14px #0003; }
 .options button { display: flex; gap: 12px; width: 100%; min-height: 48px; align-items: center; text-align: start; padding: 6px 12px; border-bottom: 1px solid var(--line); }
@@ -117,6 +121,10 @@ dd.explain { font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--
 .line-3 { color: light-dark(#00b894, #00a888); }
 .line-4 { color: light-dark(#6a4ce2, #9887ef); }
 .line-5 { color: light-dark(#ee7fac, #e24d8b); }
+.year-0 { color: light-dark(#7f8c99, #7f8b97); }
+.year-1 { color: light-dark(#257de0, #338ced); }
+.year-2 { color: light-dark(#14304f, #eef2f6); }
+.chart .year-2 path { stroke-width: 3; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; min-height: 48px; margin: 8px 0; padding: 0; list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .legend b, .legend .year { font-weight: 600; }
@@ -186,6 +194,9 @@ footer p + p { margin-top: 6px; }
   dd { font-size: 20px; }
   .stack { gap: 12px; padding-block: 12px 24px; }
   .charts { gap: 12px; }
+  .section-head:has(.segmented) { flex-wrap: wrap; gap: 8px; }
+  .section-head:has(.segmented) h2 { flex: 0 0 100%; }
+  .segmented.small { height: 40px; }
   .findings li { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
   .findings p { grid-column: 1 / -1; }
   summary { min-height: 36px; }

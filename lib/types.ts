@@ -59,6 +59,19 @@ export type ExportRow = {
 };
 export type TurkiyeExports = { year: number | null; total: number | null; provisional: boolean; rows: ExportRow[]; updated: string | null; fetched: string };
 
+// Aylık kart. values ve prices her zaman 12 aydır; kaydı olmayan ay null kalır, sıfır yazılmaz.
+export type MonthlySource = "turkiye" | "census";
+export type Monthly = {
+  source: MonthlySource;
+  currency: Currency;
+  valuation: "FOB" | "CIF";
+  years: { year: number; values: (number | null)[]; prices: (number | null)[]; provisional: boolean }[];
+  latest: { year: number; month: number } | null; // kaydı olan son ay
+  partial: boolean; // son yılın kalan ayları henüz yayımlanmamış olabilir
+  updated: string | null;
+  fetched: string;
+};
+
 // Ekranda gösterilen veri uyarıları
 export type Warning =
   | { type: "staleYear"; year: number; latest: number } // bu ülkenin verisi diğerlerinden eski

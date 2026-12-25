@@ -8,6 +8,7 @@ import { findingText, summaryOf } from "@/lib/summary";
 import type { ExportRow, Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
 import LineChart, { type Line } from "./LineChart";
+import MonthlyCard from "./MonthlyCard";
 
 export default function Results({ market, lang, onCountry }: { market: Market; lang: Lang; onCountry: (c: string) => void }) {
   const t = TEXT[lang];
@@ -78,6 +79,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   ));
   const side = (
     <>
+      {!buy && exports?.year !== null && <MonthlyCard hs={market.hs} source="turkiye" lang={lang} />}
       {exportTable}
       {buy ? sourceTable : marketTable}
       {market.missing.map((id) => <p key={id} className="card muted">{t.missing[id]}</p>)}
@@ -229,11 +231,12 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           </section>
         )}
         <div className="charts">
-          <LineChart t={t} title={t.trend(here, currency)} years={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
+          <LineChart t={t} title={t.trend(here, currency)} points={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
           {detailLines.length > 0 && !noPrices && (buy
-            ? <LineChart t={t} title={t.priceChart(currency)} note={us ? t.priceChartNoteCensus : t.priceChartNote} years={years} lines={detailLines} text={f.price} tick={f.num} />
-            : <LineChart t={t} title={t.shareChart} note={t.shareChartNote(here)} years={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
+            ? <LineChart t={t} title={t.priceChart(currency)} note={us ? t.priceChartNoteCensus : t.priceChartNote} points={years} lines={detailLines} text={f.price} tick={f.num} />
+            : <LineChart t={t} title={t.shareChart} note={t.shareChartNote(here)} points={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
         </div>
+        {us && <MonthlyCard hs={market.hs} source="census" lang={lang} />}
         {suppliers.length ? (
           <DataTable<Supplier>
             key={market.mode}

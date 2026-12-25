@@ -37,6 +37,7 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister |
 | `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341) |
 | `lib/turkiye.ts` | Satış modundaki "Türkiye hangi ülkelere satıyor" tablosunun hesabı |
+| `lib/monthly.ts` | Aylık eğilim ve mevsimsellik kartı: Türkiye ihracatı (FOB €) ve ABD ithalatı (CIF $) |
 | `lib/census.ts` | Census kayıtlarını ABD ekranının biçimine çevirir |
 | `data/census-countries.json` | Census ülke kodlarının ISO karşılığı (Schedule C) |
 | `app/api/providers/` | Kaynakları canlı deneme adresi, yalnızca geliştirme modunda |
