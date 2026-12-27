@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { GET } from "../app/api/mirror/route";
-import { COMTRADE, MARKETS } from "../lib/countries";
+import { COMTRADE, MARKETS, MIRROR_MARKET, settleMirror } from "../lib/countries";
 import { TEXT } from "../lib/i18n";
 import { getMarket } from "../lib/market";
 import { getMirror, MIRROR_PARTNERS } from "../lib/mirror";
@@ -118,6 +118,32 @@ test("Rusya 48 pazara girmez, ana sayfa ayna sorgusu göndermez, eski Comtrade k
   assert.equal(comtradeProvider.covers({ ...q, partners: [...q.partners], reporters: [...q.reporters] }), false);
   assert.equal(comtradeRussiaProvider.covers({ ...q, partners: [...q.partners], reporters: [...q.reporters] }), true);
   for (const change of [{ flow: "import" }, { partners: ["DE"] }, { partners: "all" }, { reporters: ["RU"] }, { freq: "M" }]) assert.equal(comtradeRussiaProvider.covers({ ...q, reporters: [...q.reporters], partners: [...q.partners], ...change } as never), false);
+});
+
+const source = (file: string) => readFileSync(new URL(`../components/${file}`, import.meta.url), "utf8");
+test("ülke listesi iki gruptur: 48 doğrudan pazar ve ayrı duran Rusya", () => {
+  assert.deepEqual([MIRROR_MARKET, MARKETS.includes(MIRROR_MARKET)], ["RU", false]);
+  assert.equal(TEXT.tr.mirror.directGroup(MARKETS.length), "Doğrudan bildirilen pazarlar (48)");
+  assert.deepEqual([TEXT.tr.mirror.mirrorGroup, TEXT.tr.mirror.option], ["Ayna veri (kapsam eksik)", "Rusya (Ayna veri)"]);
+  assert.equal(source("Toolbar.tsx").match(/<optgroup/g)?.length, 2);
+});
+
+test("Rusya kartı yalnızca Rusya seçilince açılır, başka ülkenin sayfasında izi yoktur", () => {
+  assert.doesNotMatch(source("Results.tsx"), /RussiaCard|mirror/i);
+  const screen = source("MarketScreen.tsx");
+  assert.match(screen, /const mirror = search\.country === MIRROR_MARKET;/);
+  assert.equal(screen.match(/<RussiaCard/g)?.length, 1);
+  assert.match(screen, /\{mirror \? \(\s*<div className="stack"><RussiaCard/);
+  assert.doesNotMatch(screen, /#rusya/);
+});
+
+test("ayna veri yalnızca satış içindir: seçim çelişirse doğru ekrana geçilir", () => {
+  const go = (now: { country: string; mode: "sell" | "buy" }, next: Partial<typeof now>) => { const s = settleMirror({ ...now, ...next }, next, "DE"); return [s.country, s.mode]; };
+  assert.deepEqual(go({ country: "RO", mode: "sell" }, { country: "RU" }), ["RU", "sell"]);
+  assert.deepEqual(go({ country: "RO", mode: "buy" }, { country: "RU" }), ["RU", "sell"]);
+  assert.deepEqual(go({ country: "RU", mode: "sell" }, { mode: "buy" }), ["DE", "buy"]);
+  assert.deepEqual(go({ country: "RU", mode: "sell" }, { country: "RO" }), ["RO", "sell"]);
+  assert.deepEqual(go({ country: "RO", mode: "sell" }, { mode: "buy" }), ["RO", "buy"]);
 });
 
 test("başka sorgunun, kırılımın veya tekrarın satırı reddedilir", () => {

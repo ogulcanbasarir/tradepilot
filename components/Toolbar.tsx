@@ -1,7 +1,7 @@
 "use client";
 // Giriş alanı: başlık, iki sekmeli giriş barı (web sitesi veya ürün), işlem ve ülke seçimi, hızlı örnekler.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { countryName, MARKETS } from "@/lib/countries";
+import { countryName, MARKETS, MIRROR_MARKET } from "@/lib/countries";
 import { formsOf } from "@/lib/hs";
 import type { Lang, Text } from "@/lib/i18n";
 import { PRODUCTS, SECTORS, sectorOf, type Product, type Sector } from "@/lib/products";
@@ -174,9 +174,14 @@ export default function Toolbar({ t, lang, search, title, onChange, onShow, tab,
                 <div>
                   <label htmlFor="country">{search.mode === "buy" ? t.buyer : t.target}</label>
                   <select id="country" value={search.country} onChange={(e) => onChange({ country: e.target.value })}>
-                    {countries.map((c) => (
-                      <option key={c} value={c}>{countryName(c, lang)}</option>
-                    ))}
+                    <optgroup label={t.mirror.directGroup(MARKETS.length)}>
+                      {countries.map((c) => (
+                        <option key={c} value={c}>{countryName(c, lang)}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label={t.mirror.mirrorGroup}>
+                      <option value={MIRROR_MARKET}>{t.mirror.option}</option>
+                    </optgroup>
                   </select>
                 </div>
                 <button id="show" className="btn primary" onMouseDown={(e) => e.preventDefault()} onClick={submit} onBlur={(e) => e.relatedTarget !== input.current && setTyped(null)}>{h.show}</button>

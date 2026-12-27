@@ -18,7 +18,7 @@ Sonra tarayıcıda http://localhost:3000 adresini aç. Durdurmak için Komut İs
 
 ## Rusya ayna verisi
 
-Satış modunda "Rusya · Ayna veri" kartı, Türkiye'nin Rusya'ya bildirdiği ihracatı (Eurostat DS-059341, FOB euro) ve seçili sekiz ülkenin UN Comtrade'e bildirdiği ihracatı (dolar) ayrı tablolarda gösterir. Rusya 48 pazara dahil değildir. Kart açılmadan sorgu gitmez, UN Comtrade'e ürün başına haftada tek istek gider.
+Ülke listesinde kendi grubunda duran "Rusya (Ayna veri)" seçilince açılan ekran, Türkiye'nin Rusya'ya bildirdiği ihracatı (Eurostat DS-059341, FOB euro) ve seçili sekiz ülkenin UN Comtrade'e bildirdiği ihracatı (dolar) ayrı tablolarda gösterir. Rusya 48 pazara dahil değildir ve başka ülkelerin sayfasında görünmez. Rusya seçilmeden sorgu gitmez, UN Comtrade'e ürün başına haftada tek istek gider.
 
 ## Araştırma ajanı
 

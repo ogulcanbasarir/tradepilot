@@ -1,13 +1,14 @@
 "use client";
 // Ana ekran. Seçimleri tutar, veriyi /api/market adresinden ister ve parçaları dizer.
 import { useEffect, useRef, useState } from "react";
-import { countryName, MARKETS } from "@/lib/countries";
+import { countryName, MARKETS, MIRROR_MARKET, settleMirror } from "@/lib/countries";
 import { excludesFillet, formsOf, matchesOfficial } from "@/lib/hs";
 import { formatters, TEXT, type Lang } from "@/lib/i18n";
 import { PRODUCTS, shortName, type Product } from "@/lib/products";
 import type { Market, Mode, Tariff } from "@/lib/types";
 import AiResearchPanel, { type Job } from "./AiResearchPanel";
 import Results from "./Results";
+import RussiaCard from "./RussiaCard";
 import SourceBadge from "./SourceBadge";
 import ThemeToggle from "./ThemeToggle";
 import Toolbar, { type Tab } from "./Toolbar";
@@ -35,12 +36,12 @@ function Skeleton({ text }: { text: string }) {
 const same = (a: Search, b: Search) => a.hs === b.hs && a.country === b.country && a.mode === b.mode;
 
 function clean(hs: string | null, country: string | null, mode: string | null, name?: Product): Search {
-  return {
+  return settleMirror({
     hs: hs && /^\d{6}$/.test(hs) ? hs : START.hs,
-    country: country && MARKETS.includes(country) ? country : START.country,
+    country: country && (MARKETS.includes(country) || country === MIRROR_MARKET) ? country : START.country,
     mode: mode === "buy" ? "buy" : "sell",
     name: typeof name?.tr === "string" && typeof name?.en === "string" ? name : undefined,
-  };
+  }, {}, START.country);
 }
 
 export default function MarketScreen() {
@@ -82,6 +83,18 @@ export default function MarketScreen() {
     setMarket(null);
     setError(null);
     setTariff(null);
+    // Rusya için ithalat sorgusu yoktur; veriyi RussiaCard kendi adresinden ister. Burada yalnızca adı bilinmeyen kodun adı aranır.
+    if (country === MIRROR_MARKET) {
+      if (!search?.name && !PRODUCTS.some((p) => p.hs === hs)) {
+        fetch(`/api/products?q=${hs}&sector=`, { signal: stop.signal })
+          .then(async (res) => {
+            const found = res.ok ? (await res.json() as Product[]).find((p) => p.hs === hs) : undefined;
+            if (found) setSearch((now) => (now?.hs === hs ? { ...now, name: found } : now));
+          })
+          .catch(() => {});
+      }
+      return () => stop.abort();
+    }
     fetch(`/api/market?hs=${hs}&country=${country}&mode=${mode}`, { signal: stop.signal })
       .then(async (res) => {
         const body = await res.json();
@@ -96,7 +109,7 @@ export default function MarketScreen() {
   const show = () => result.current?.scrollIntoView({ block: "start" });
 
   const change = (next: Partial<Search>) => {
-    const s: Search = { ...(search ?? START), ...next };
+    const s = settleMirror<Search>({ ...(search ?? START), ...next }, next, START.country);
     if (next.hs && !next.name) s.name = undefined;
     setSearch(s);
     setView("analysis");
@@ -124,6 +137,7 @@ export default function MarketScreen() {
   const official = { tr: tariff?.name || shortName(market?.description ?? ""), en: shortName(market?.description ?? "") || tariff?.name || "" };
   const title = official[lang] && (mismatch || (!listed && !search.name)) ? official[lang] : titleOf(search);
   const forms = market ? formsOf(market.description) : [];
+  const mirror = search.country === MIRROR_MARKET;
   const isSaved = saved.some((s) => same(s, search));
 
   return (
@@ -156,7 +170,7 @@ export default function MarketScreen() {
             <div key={s.hs + s.country + s.mode} className="saved-row">
               <button className="link" onClick={() => change(s)}>{titleOf(s)}</button>
               <span>{s.hs}</span>
-              <span>{countryName(s.country, lang)}</span>
+              <span>{s.country === MIRROR_MARKET ? t.mirror.option : countryName(s.country, lang)}</span>
               <span>{s.mode === "buy" ? t.buy : t.sell}</span>
               <button className="link" onClick={() => store(saved.filter((x) => !same(x, s)))}>{t.remove}</button>
             </div>
@@ -177,7 +191,7 @@ export default function MarketScreen() {
                 <h2 className="product">{title}</h2>
                 <button className="btn" aria-pressed={isSaved} onClick={() => store(isSaved ? saved.filter((s) => !same(s, search)) : [...saved, { ...search, name: search.name ?? { hs: search.hs, tr: official.tr || title, en: official.en || title } }])}>{isSaved ? t.unsave : t.save}</button>
               </div>
-              <p className="muted">HS {search.hs.slice(0, 4)}.{search.hs.slice(4)} · {t.importsOf(countryName(search.country, lang))}{market && search.mode === "sell" && <> · <a href="#rusya">{t.mirror.title}</a></>}</p>
+              <p className="muted">HS {search.hs.slice(0, 4)}.{search.hs.slice(4)} · {mirror ? t.mirror.title : t.importsOf(countryName(search.country, lang))}</p>
               {tariff && !tariff.text && <p>{t.notInTariff(tariff.date)}</p>}
               {forms.length > 0 && excludesFillet(search.hs) && <p className="muted">{t.noFillet}</p>}
               {market && mismatch && <p className="muted">{t.nameMismatch}</p>}
@@ -189,7 +203,9 @@ export default function MarketScreen() {
                 <p className="muted">{t.classification}</p>
               </details>
             </div>
-            {error ? (
+            {mirror ? (
+              <div className="stack"><RussiaCard key={search.hs} hs={search.hs} lang={lang} /></div>
+            ) : error ? (
               <div className="card message" role="alert">
                 <p>{t.errors[error] ?? t.errors.app}</p>
                 <button className="btn" onClick={() => setAttempt(attempt + 1)}>{t.retry}</button>

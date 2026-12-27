@@ -16,6 +16,14 @@ export const COMTRADE: Record<string, number> = {
 // Alıcı ülke olarak seçilebilenler.
 export const MARKETS = [...EU, "GB", "US", ...Object.keys(COMTRADE)];
 
+// Kendi ithalatını bildirmeyen, yalnızca ayna veriyle gösterilen ülke. MARKETS sayısına girmez, listede ayrı grupta durur.
+export const MIRROR_MARKET = "RU";
+// Ayna veri yalnızca satış içindir: Rusya seçilince satışa geçilir, Rusya'dayken alım seçilirse doğrudan bildirilen bir pazara dönülür.
+export function settleMirror<S extends { country: string; mode: "sell" | "buy" }>(search: S, changed: Partial<S>, fallback: string): S {
+  if (search.country !== MIRROR_MARKET || search.mode !== "buy") return search;
+  return changed.mode === "buy" && changed.country === undefined ? { ...search, country: fallback } : { ...search, mode: "sell" };
+}
+
 // Kaynakların standarttan farklı kullandığı kodlar.
 const SPECIAL: Record<string, { tr: string; en: string }> = {
   TR: { tr: "Türkiye", en: "Türkiye" },

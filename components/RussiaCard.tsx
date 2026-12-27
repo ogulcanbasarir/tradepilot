@@ -1,5 +1,5 @@
 "use client";
-// "Rusya · Ayna veri" kartı. Kullanıcı açmadan hiçbir sorgu gönderilmez, UN Comtrade'in günlük istek hakkı korunur.
+// "Rusya · Ayna veri" ekranı. Yalnızca ülke listesinden Rusya seçilince açılır; başka ülkelerde ne görünür ne de sorgu gönderir.
 import { useEffect, useState } from "react";
 import { countryName } from "@/lib/countries";
 import { EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
@@ -11,25 +11,16 @@ import SourceBadge from "./SourceBadge";
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 export default function RussiaCard({ hs, lang }: { hs: string; lang: Lang }) {
-  const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<Mirror | null | "failed">(null);
-  // Sayfanın üstündeki "Rusya · Ayna veri" bağlantısı kartı açar.
   useEffect(() => {
-    const look = () => { if (window.location.hash === "#rusya") setOpen(true); };
-    look();
-    window.addEventListener("hashchange", look);
-    return () => window.removeEventListener("hashchange", look);
-  }, []);
-  useEffect(() => {
-    if (!open) return;
     const stop = new AbortController();
     setData(null);
     fetch(`/api/mirror?hs=${hs}`, { signal: stop.signal })
       .then(async (res) => setData(res.ok ? await res.json() : "failed"))
       .catch(() => !stop.signal.aborted && setData("failed"));
     return () => stop.abort();
-  }, [hs, open, attempt]);
+  }, [hs, attempt]);
 
   const t = TEXT[lang], m = t.mirror, f = formatters(lang);
   const again = <button className="btn" onClick={() => setAttempt(attempt + 1)}>{t.retry}</button>;
@@ -92,12 +83,11 @@ export default function RussiaCard({ hs, lang }: { hs: string; lang: Lang }) {
   };
 
   return (
-    <section className="card mirror" id="rusya">
-      <div className="section-head"><h2>{m.title}</h2>{open && <button onClick={() => { setOpen(false); if (window.location.hash === "#rusya") window.history.replaceState(null, "", window.location.pathname + window.location.search); }}>{m.close}</button>}</div>
+    <section className="card mirror">
+      <div className="section-head"><h2>{m.title}</h2></div>
       <p className="mirror-label" role="note">{m.label}</p>
       <p className="muted">{m.why}</p>
-      {!open ? <button className="btn" onClick={() => setOpen(true)}>{m.open}</button>
-        : data === null ? <p className="muted" role="status">{t.loading}</p>
+      {data === null ? <p className="muted" role="status">{t.loading}</p>
         : data === "failed" ? <div role="alert"><p>{m.failed}</p>{again}</div>
         : <>{turkiye(data)}{monthly(data)}{partners(data)}</>}
       <h3>{m.riskTitle}</h3>
