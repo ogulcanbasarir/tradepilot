@@ -41,7 +41,7 @@ export function parseComtrade(body: unknown, reporter: number, hs6: string, from
     const partner = partnerOf(r.partnerCode);
     if (seen.has(`${partner}-${year}`)) throw bad(`${year} ${partner} iki kez geldi`);
     seen.add(`${partner}-${year}`);
-    // Ana değer, ülkenin bildirdiği türdür: çoğu ülkede CIF, Kanada'da FOB.
+    // Ana değer, ülkenin bildirdiği türdür: çoğu ülkede CIF; Kanada, Meksika ve Güney Afrika'da FOB.
     const valuation = amount(r.cifvalue) === value ? "CIF" : amount(r.fobvalue) === value ? "FOB" : "UNKNOWN";
     // BM'nin tahmin ettiği ağırlık birim değerden türetilir; ondan kilo fiyatı çıkarmak kendi kendini doğrulamak olur.
     const net = r.isNetWgtEstimated === false ? amount(r.netWgt) : null;

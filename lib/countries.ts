@@ -7,9 +7,11 @@ export const EU = [
   "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
 ];
 
-// UN Comtrade'den okunan ülkeler ve BM kodları. 25.12.2026'da canlı denendi (0302.84, 0303.84).
-// Son yılı: CA, CH, JP, KR, KW, NO, SA 2025; QA 2024; AE 2023. Rusya alınmadı: 2021'den beri veri bildirmiyor.
-export const COMTRADE: Record<string, number> = { AE: 784, CA: 124, CH: 757, JP: 392, KR: 410, KW: 414, NO: 579, QA: 634, SA: 682 };
+// UN Comtrade'den okunan ülkeler ve BM kodları. 25 ve 27.12.2026'da canlı denendi (levrek, bal, zeytinyağı, tişört).
+// Son yılı: AU, BR, CA, CH, CN, EG, ID, IN, JP, KR, KW, MX, NO, SA, ZA 2025; MA, QA, UA 2024; AE 2023. Rusya alınmadı: 2021'den beri veri bildirmiyor.
+export const COMTRADE: Record<string, number> = {
+  AE: 784, AU: 36, BR: 76, CA: 124, CH: 757, CN: 156, EG: 818, ID: 360, IN: 699, JP: 392, KR: 410, KW: 414, MA: 504, MX: 484, NO: 579, QA: 634, SA: 682, UA: 804, ZA: 710,
+};
 
 // Alıcı ülke olarak seçilebilenler.
 export const MARKETS = [...EU, "GB", "US", ...Object.keys(COMTRADE)];

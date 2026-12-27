@@ -1,6 +1,6 @@
 # TradePilot
 
-Ürün ve ülke bazında dış ticaret verisi gösteren web uygulaması. AB ülkeleri Eurostat'tan, İngiltere kendi gümrük idaresinden (HMRC), ABD US Census Bureau'dan, dokuz ülke de UN Comtrade'den gelir. Cevaplar bir gün saklanır.
+Ürün ve ülke bazında dış ticaret verisi gösteren web uygulaması. AB ülkeleri Eurostat'tan, İngiltere kendi gümrük idaresinden (HMRC), ABD US Census Bureau'dan, 19 ülke de UN Comtrade'den gelir. Cevaplar bir gün saklanır.
 
 ## Çalıştırma
 
@@ -35,7 +35,7 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
 | `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. ABD ekranı bu yapıyı kullanır, AB ve İngiltere eski yolu |
 | `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister |
-| `lib/providers/comtrade.ts`, `lib/comtrade.ts` | BAE, Güney Kore, İsviçre, Japonya, Kanada, Katar, Kuveyt, Norveç, Suudi Arabistan (UN Comtrade). `.env.local` içinde `COMTRADE_API_KEY` ister |
+| `lib/providers/comtrade.ts`, `lib/comtrade.ts` | UN Comtrade ülkeleri (liste `lib/countries.ts` içinde, `COMTRADE`). `.env.local` içinde `COMTRADE_API_KEY` ister |
 | `lib/detail.ts` | Yıllık kayıtlardan ülke ekranı hesabı (Census ve Comtrade) |
 | `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341) |
 | `lib/turkiye.ts` | Satış modundaki "Türkiye hangi ülkelere satıyor" tablosunun hesabı |

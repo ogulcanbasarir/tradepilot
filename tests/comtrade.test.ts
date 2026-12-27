@@ -130,6 +130,20 @@ test("CIF ve FOB yıllar aynı seride birleşmez, eski veri uyarısı doğru zam
   assert.deepEqual([buildComtradeDetail([], "", TODAY).year, buildComtradeDetail([], "", TODAY).value], [null, null]); // kayıt yok: sıfır değil
 });
 
+test("sonradan eklenen 10 ülke listede ve doğru BM koduyla sorulur; Güney Afrika FOB bildirir", async () => {
+  const added = { CN: "156", IN: "699", BR: "76", MX: "484", AU: "36", ID: "360", ZA: "710", EG: "818", MA: "504", UA: "804" };
+  for (const [country, code] of Object.entries(added)) {
+    shared.tradepilotHttp!.comtradeSlot = 0;
+    net(() => reply([]));
+    assert.deepEqual((await comtradeProvider.fetch(ask({ reporters: [country] }))).missing, [country]); // kayıt yok: boş döner, sıfır yazılmaz
+    assert.equal(asked[0].url.searchParams.get("reporterCode"), code);
+    assert.ok(MARKETS.includes(country) && countryName(country, "tr") !== country, country);
+  }
+  net(() => reply(rows(710, 2025, [[0, 315264.758, 52950, false, 52950, false], [480, 315264.758, 52950, false, 52950, false]], "fob"))); // canlı cevap
+  const d = buildComtradeDetail((await comtradeProvider.fetch(ask({ reporters: ["ZA"] }))).records, "", TODAY);
+  assert.deepEqual([d.valuation, d.year, d.suppliers.map((s) => s.code), d.price!.toFixed(2)], ["FOB", 2025, ["MU"], "5.95"]);
+});
+
 test("kapsam: tek ülke, yalnızca denenmiş ülkeler; Rusya listede yok", async () => {
   net(() => reply([]));
   assert.equal(comtradeProvider.covers(ask()), true);
