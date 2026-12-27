@@ -1,5 +1,4 @@
 // PDF raporunun verisi. Ekranda ne varsa onu düzenler; yeni rakam veya yorum eklemez. Bilinmeyen değer "-" veya "Doğrulanmadı" kalır.
-import { CHECKED } from "../buyers";
 import { countryName } from "../countries";
 import { CENSUS_NOTICE, formatters, TEXT, type Lang } from "../i18n";
 import type { Currency } from "../types";
@@ -12,7 +11,7 @@ export type ReportInput = {
 };
 export type ReportFirm = {
   name: string; country: string; label: Label; labelName: string; quote: string | null; fallback: string; source: Source;
-  caution: string | null; contact: string; form: string | null; person: string;
+  typeName: string | null; evidence: string | null; caution: string | null; contact: string; form: string | null; person: string;
 };
 export type Report = {
   file: string; date: string; company: string; site: string | null; hs: string; product: string; mode: string;
@@ -43,8 +42,10 @@ export function buildReport(x: ReportInput): Report {
     }),
     season: x.season && a.season(x.season.months.map((m) => f.monthName(m, "long")).join(", "), `${x.season.years[0]}–${x.season.years.at(-1)}`),
     firms: x.buyers.map((b) => ({
-      name: b.name, country: countryName(b.country, x.lang) + (b.countryKnown ? "" : ` (${a.countryGuess})`) + ` · ${b.from === "pilot" ? a.pilot(f.date(CHECKED)) : a.live}`, label: b.label, labelName: a.label[b.label].name,
-      quote: b.quote, fallback: b.opened ? a.noQuote : a.notOpened, source: b.source, caution: b.producesInTurkiye ? a.rival : null,
+      name: b.name, country: countryName(b.country, x.lang) + (b.countryKnown ? "" : ` (${a.countryGuess})`) + ` · ${b.from === "pilot" ? a.pilot(b.lastVerifiedDate ? f.date(b.lastVerifiedDate) : null) : a.live}`, label: b.label, labelName: a.label[b.label].name,
+      quote: b.quote, fallback: b.opened ? a.noQuote : a.notOpened, source: b.source, typeName: b.businessType ? t.buyers.type[b.businessType] : null,
+      evidence: b.evidenceDescription && b.evidenceDescription[x.lang] !== b.quote ? `${t.buyers.typeSource} ${b.from === "pilot" ? b.evidenceDescription[x.lang] : `"${b.evidenceDescription[x.lang]}"`}` : null,
+      caution: b.producesInTurkiye ? a.rival : null,
       contact: [...(b.contact?.emails ?? []), ...(b.contact?.phones ?? [])].join(", ") || a.unverified, form: b.contact?.form ?? null,
       person: a.unverified, // kişi adı toplanmaz
     })),

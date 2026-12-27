@@ -30,7 +30,7 @@ const measuresOf = (flow: Flow, freq: "A" | "M"): Measure[] => {
     : [exported("-", "total", end), exported("1", "domestic_exports", end), exported("2", "re_exports", end)];
 };
 
-const bad = (detail: string) => new SourceError("format", "census", detail);
+const bad = (detail: string) => new SourceError("format", "us_census", detail);
 type Row = Record<string, string>;
 
 // İlk satır sütun adlarıdır. Her satırın sorduğumuz ürüne ve döneme ait olduğu doğrulanır.
@@ -82,7 +82,7 @@ export function buildRecords(rows: Row[], q: TradeQuery): TradeRecord[] {
       for (const [partner, list] of groups) {
         if (q.partners === "all" ? partner === "WORLD" : !q.partners.includes(partner)) continue;
         records.push({
-          source: "us_census", reporter: "US", partner, partnerBasis: q.flow === "import" ? "origin" : "destination",
+          source: "us_census", dataset: "intltrade", reporter: "US", partner, partnerBasis: q.flow === "import" ? "origin" : "destination",
           // ABD yeni HS baskısına yıl başından birkaç hafta sonra geçebilir; geçiş yılının ocak ayında eski baskı olabilir.
           product: { system: "HS", version: hsEdition(year), code: q.hs6, hs6: q.hs6 },
           flow: q.flow, flowDetail: m.flowDetail, tradeSystem: m.flowDetail === "general_imports" ? "general" : "unknown",
@@ -100,7 +100,7 @@ export function buildRecords(rows: Row[], q: TradeQuery): TradeRecord[] {
 const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
 
 export const censusProvider: TradeProvider = {
-  key: "us_census",
+  key: "us_census", source: "us_census",
   covers(q) {
     const start = q.freq === "A" ? /^\d{4}-01-01$/ : /^\d{4}-(0[1-9]|1[0-2])-01$/;
     if (!start.test(q.from) || !start.test(q.to) || q.from > q.to || Number(q.from.slice(0, 4)) < FIRST_YEAR) return false;
@@ -110,7 +110,7 @@ export const censusProvider: TradeProvider = {
   async fetch(q) {
     assertCovers(censusProvider, q);
     const key = process.env.CENSUS_API_KEY?.trim();
-    if (!key) throw new SourceError("noKey", "census", "CENSUS_API_KEY tanımlı değil");
+    if (!key) throw new SourceError("noKey", "us_census", "CENSUS_API_KEY tanımlı değil");
 
     const [first, last] = [q.from.slice(0, 7), q.to.slice(0, 7)];
     // Yıllıkta her yılın yalnızca aralık ayı istenir; hepsi tek sorguda gelir.
@@ -119,7 +119,7 @@ export const censusProvider: TradeProvider = {
     const names = [...new Set(measuresOf(q.flow, q.freq).flatMap((m) => [m.value, m.quantity, `${m.quantity}_FLAG`]))];
     const [path, product] = q.flow === "import" ? ["imports", "I_COMMODITY"] : ["exports", "E_COMMODITY"];
 
-    const reply = await getJson("census", `${API}/${path}/hs?${new URLSearchParams({
+    const reply = await getJson("us_census", `${API}/${path}/hs?${new URLSearchParams({
       get: ["CTY_CODE", ...(q.flow === "export" ? ["DF"] : []), "UNIT_QY1", ...names].join(","),
       SUMMARY_LVL: "DET", COMM_LVL: "HS10", [product]: `${q.hs6}*`,
       ...(q.freq === "A" ? { MONTH: "12" } : {}), time: from === to ? from : `from ${from} to ${to}`, key,

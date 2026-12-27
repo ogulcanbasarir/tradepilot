@@ -5,10 +5,10 @@ import { shareOf } from "./calc";
 import { getUsDetail } from "./census";
 import { completenessOf } from "./completeness";
 import { getComtradeDetail } from "./comtrade";
-import { COMTRADE } from "./countries";
 import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eurostat";
 import { getUkDetail, ukMarketRow } from "./hmrc";
 import { descriptionsAgree } from "./hs";
+import { importProviderOf, type ImportProvider } from "./providers/registry";
 import { tariffOf } from "./tariff";
 import { getTurkiyeExports } from "./turkiye";
 import { SourceError, type Detail, type Market, type Markets, type Mode, type SideSource, type Sources } from "./types";
@@ -38,6 +38,11 @@ export function combine(hs: string, country: string, mode: Mode, detail: Detail,
   return { ...detail, mode, hs, country, missing, warnings, markets, sources: sources ?? null, description: side?.description || detail.description, tariff: tariffOf(hs) };
 }
 
+// Her sağlayıcının kayıtlarından ekranı kuran işlev. Hangi ülkenin hangi sağlayıcıya gideceğini lib/providers/registry.ts belirler.
+const DETAIL: Record<ImportProvider, (hs: string, country: string) => Promise<Detail>> = {
+  eurostat: getEurostatDetail, hmrc: getUkDetail, us_census: getUsDetail, un_comtrade: getComtradeDetail,
+};
+
 async function getSide(hs: string, mode: Mode): Promise<Side> {
   if (mode === "buy") {
     const { description, ...sources } = await getEurostatSources(hs);
@@ -48,10 +53,12 @@ async function getSide(hs: string, mode: Mode): Promise<Side> {
 }
 
 export async function getMarket(hs: string, country: string, mode: Mode): Promise<Market> {
-  const isUk = country === "GB";
+  const provider = importProviderOf(country);
+  if (!provider) throw new Error(`${country} için veri sağlayıcısı yok`);
+  const isUk = provider === "hmrc";
   // Yan kaynak cevap vermezse sayfa yine açılır, ekranda eksik olduğu yazılır.
   const [detail, side, uk, turkiye] = await Promise.allSettled([
-    isUk ? getUkDetail(hs) : country === "US" ? getUsDetail(hs) : Object.hasOwn(COMTRADE, country) ? getComtradeDetail(hs, country) : getEurostatDetail(hs, country),
+    DETAIL[provider](hs, country),
     getSide(hs, mode),
     !isUk && mode === "sell" ? getUkDetail(hs) : Promise.resolve(null),
     mode === "sell" ? getTurkiyeExports(hs) : Promise.resolve(null),

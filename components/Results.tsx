@@ -1,13 +1,13 @@
 "use client";
 // Seçilen ürün ve ülkenin sonuçları. Satış ve alım modları farklı tablo, grafik ve değerlendirme gösterir.
-import { buyersFor, CHECKED, type Buyer } from "@/lib/buyers";
+import { buyersFor, type Buyer } from "@/lib/buyers";
 import { hostOf, linkKind, type SourceKind } from "@/lib/badges";
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
 import { COMTRADE, countryName } from "@/lib/countries";
 import { CENSUS_NOTICE, comtradeUrl, EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import { findingText, summaryOf } from "@/lib/summary";
-import type { ExportRow, Market, MarketRow, SourceId, SourceRow, Supplier, Warning } from "@/lib/types";
+import type { ExportRow, Market, MarketRow, ScreenSource, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
 import LineChart, { type Line } from "./LineChart";
 import MonthlyCard from "./MonthlyCard";
@@ -26,7 +26,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const eurostatLine = t.source("eurostat", market.source === "eurostat" && market.updated ? f.date(market.updated) : null, f.date(market.fetched), markets?.year ?? sources?.year ?? null);
 
   // Kaynaktan olduğu gibi gelen rakam "veri sağlayıcı", bizim hesapladığımız pay, değişim ve fiyat "çıkarım" rozeti alır.
-  const badge = (kind: SourceKind, id: SourceId = market.source) => <SourceBadge t={t} kind={kind} label={t.badgeSource[id]} />;
+  const badge = (kind: SourceKind, id: ScreenSource = market.source) => <SourceBadge t={t} kind={kind} label={t.badgeSource[id]} />;
 
   const country = <R extends { code: string }>(): Column<R> => ({ name: t.country, sort: (r) => name(r.code), text: (r) => name(r.code) });
 
@@ -92,10 +92,10 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       {list.map((b) => (
         <li key={b.name}>
           <div><b>{b.name}</b><small>{[b.city, name(b.country), t.buyers.region[b.region]].filter(Boolean).join(", ")}</small></div>
-          <span>{b.role[lang]}</span>
+          <span className="badge neutral" title={t.buyers.typeNote}>{t.buyers.type[b.businessType]}</span>
           <div>
-            <p>{b.note[lang]}</p>
-            <p className="from"><SourceBadge t={t} kind={linkKind(b.source)} /> <a href={b.source} target="_blank" rel="noopener noreferrer">{hostOf(b.source)}<span className="sr-only"> ({t.buyers.source}, {b.name})</span></a></p>
+            <p>{b.productRelevance?.[lang]} {b.evidenceDescription?.[lang]}</p>
+            <p className="from"><SourceBadge t={t} kind={linkKind(b.source)} /> <a href={b.source} target="_blank" rel="noopener noreferrer">{hostOf(b.source)}<span className="sr-only"> ({t.buyers.source}, {b.name})</span></a> <small>{t.buyers.checked(b.lastVerifiedDate && f.date(b.lastVerifiedDate))}</small></p>
           </div>
         </li>
       ))}
@@ -108,7 +108,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       <h3>{here}</h3>
       {buyers.here.length ? buyerList(buyers.here) : <p>{t.buyers.none}</p>}
       {buyers.others.length > 0 && <><h3>{t.buyers.others}</h3>{buyerList(buyers.others)}</>}
-      <p className="muted source">{t.buyers.checked(f.date(CHECKED))}</p>
+      <p className="muted source">{t.buyers.typeNote}</p>
     </section>
   );
   const side = (

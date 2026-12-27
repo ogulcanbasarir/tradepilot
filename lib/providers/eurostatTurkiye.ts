@@ -3,11 +3,12 @@
 // TÜİK metaverisi: ülke ithalatta menşe, ihracatta bilinen son varış ülkesidir; ağırlık nettir.
 // Ticaret sistemi (genel/özel) hiçbir belgede yazmıyor, bu yüzden "unknown" kalır.
 import { isCountry, isProvisional } from "../calc";
-import { parseJsonStat, read } from "../eurostat";
+import { parseJsonStat, read } from "../jsonStat";
 import { checkHs } from "../hs";
 import { getJson } from "../http";
 import { SourceError } from "../types";
 import { assertCovers, hsEdition } from "./common";
+import { TURKIYE } from "./sources";
 import type { TradeProvider, TradeRecord } from "./types";
 
 const API = "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-059341";
@@ -19,7 +20,7 @@ const FIRST_YEAR = 2017;
 const MOST_MONTHS = 36;
 
 export const turkiyeProvider: TradeProvider = {
-  key: "eurostat_ds059341",
+  key: "eurostatTurkiye", source: TURKIYE.source, // veriyi Eurostat yayımlar, kaynak TÜİK diye yazılmaz
   // Veri setinde başka ülkeler de var, ama değerleme ve ülke kuralları yalnızca Türkiye için doğrulandı.
   covers(q) {
     const start = q.freq === "A" ? /^\d{4}-01-01$/ : /^\d{4}-(0[1-9]|1[0-2])-01$/;
@@ -61,7 +62,7 @@ export const turkiyeProvider: TradeProvider = {
       if (value === null && netWeightKg === null) return []; // kayıt yok, sıfır da yazılmaz
       const year = Number(time.slice(0, 4));
       return [{
-        source: "eurostat_ds059341", reporter: "TR", partner,
+        source: TURKIYE.source, dataset: TURKIYE.dataset, reporter: "TR", partner,
         partnerBasis: partner !== "WORLD" && !isCountry(partner) ? "unknown" : q.flow === "import" ? "origin" : "destination",
         product: { system: "HS", version: hsEdition(year), code: q.hs6, hs6: q.hs6 },
         flow: q.flow, flowDetail: "total", tradeSystem: "unknown",

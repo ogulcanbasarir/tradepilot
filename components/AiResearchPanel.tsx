@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { countryName } from "@/lib/countries";
 import { STEPS, type NowCode, readSse, type AgentEvent, type BuyerFinding, type DemoReason, type Draft, type HsOption, type LogCode, type MarketPick, type Profile, type Season, type Source, type Step } from "@/lib/ai/events";
-import { CHECKED } from "@/lib/buyers";
 import { CENSUS_NOTICE, formatters, TEXT, type Lang } from "@/lib/i18n";
 import type { Product } from "@/lib/products";
 import { PROVIDER_NAME, type ProviderId } from "@/lib/ai/provider";
@@ -261,10 +260,12 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
                   <div className="firm-head">
                     <h3>{b.name}</h3>
                     <span className={`badge ${b.label === "verified" ? "good" : b.label === "likely" ? "watch" : "neutral"}`} title={a.label[b.label].about}>{a.label[b.label].name}</span>
-                    <small>{countryName(b.country, lang)}{!b.countryKnown && ` (${a.countryGuess})`}{` · ${b.from === "pilot" ? a.pilot(f.date(CHECKED)) : a.live}`}</small>
+                    {b.businessType && <span className="badge neutral" title={t.buyers.typeNote}>{t.buyers.type[b.businessType]}</span>}
+                    <small>{countryName(b.country, lang)}{!b.countryKnown && ` (${a.countryGuess})`}{` · ${b.from === "pilot" ? a.pilot(b.lastVerifiedDate ? f.date(b.lastVerifiedDate) : null) : a.live}`}</small>
                   </div>
                   {b.quote ? <blockquote lang="">{b.quote}</blockquote> : <p>{s.steps[4] === "wait" || (s.steps[4] === "active" && !b.opened) ? a.checking : b.opened ? a.noQuote : a.notOpened}</p>}
-                  {!b.quote && b.note && s.steps[4] !== "wait" && <p>{a.pilotNote} {b.note[lang]}</p>}
+                  {b.note && s.steps[4] !== "wait" && <p>{a.pilotNote} {b.note[lang]}</p>}
+                  {b.from === "search" && b.evidenceDescription && b.evidenceDescription[lang] !== b.quote && <p>{t.buyers.typeSource} “{b.evidenceDescription[lang]}”</p>}
                   {b.hook && b.hook.quote !== b.quote && <p>{a.hook[b.hook.kind]}: “{b.hook.quote}”</p>}
                   {b.roleWord && <p>{a.role(b.roleWord)}</p>}
                   {b.producesInTurkiye && <p className="caution">{a.rival}</p>}

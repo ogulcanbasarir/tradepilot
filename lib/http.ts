@@ -43,7 +43,7 @@ const LONGEST_LINE = 12_000;
 async function waitForComtrade(url: string, now: number): Promise<void> {
   if (now < (state.answered.get(url) ?? 0)) return; // cevabı saklı, kaynağa gitmez
   const at = Math.max(now, state.comtradeSlot ?? 0);
-  if (at - now > LONGEST_LINE) throw new SourceError("busy", "comtrade", "istek sınırı doldu, bekleniyor");
+  if (at - now > LONGEST_LINE) throw new SourceError("busy", "un_comtrade", "istek sınırı doldu, bekleniyor");
   state.comtradeSlot = at + COMTRADE_GAP;
   if (at > now) await new Promise((done) => setTimeout(done, at - now));
 }
@@ -51,7 +51,7 @@ async function waitForComtrade(url: string, now: number): Promise<void> {
 // headers yalnızca anahtar taşımak içindir: adrese yazılan anahtar Next.js'in önbellek dosyalarına da yazılırdı.
 export async function getJson(source: SourceId, url: string, revalidate: number, headers?: Record<string, string>): Promise<Reply> {
   const now = Date.now();
-  if (source === "comtrade") await waitForComtrade(url, now);
+  if (source === "un_comtrade") await waitForComtrade(url, now);
   // Bekleme sırasında yalnızca cevabı zaten saklanmış olan sorular geçer, onlar kaynağa gitmez.
   if (source === "hmrc" && now < state.pausedUntil && now >= (state.answered.get(url) ?? 0)) {
     throw new SourceError("busy", source, "istek sınırı doldu, bekleniyor");
@@ -73,7 +73,7 @@ export async function getJson(source: SourceId, url: string, revalidate: number,
     if (source === "hmrc" && res.status === 429) {
       state.pausedUntil = Math.max(state.pausedUntil, Date.now() + pauseOf(res.headers.get("retry-after"), Date.now()));
     }
-    if (source === "comtrade") {
+    if (source === "un_comtrade") {
       if (res.status === 401) throw new SourceError("noKey", source, "anahtar kabul edilmedi");
       // 429: hız sınırı, 403: günlük sınır
       if (res.status === 429 || res.status === 403) {
@@ -91,7 +91,7 @@ export async function getJson(source: SourceId, url: string, revalidate: number,
   }
   const date = new Date(res.headers.get("date") ?? "");
   const sent = Number.isNaN(date.getTime()) ? new Date(now) : date;
-  if (source === "hmrc" || source === "comtrade") {
+  if (source === "hmrc" || source === "un_comtrade") {
     if (state.answered.size > 5000) for (const [key, until] of state.answered) if (until <= now) state.answered.delete(key);
     state.answered.set(url, sent.getTime() + revalidate * 1000);
   }

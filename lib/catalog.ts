@@ -1,6 +1,6 @@
 // Bütün HS kodlarının adları ve arama. Yalnızca sunucuda çalışır.
 // Türkçe adlar Türk Gümrük Tarife Cetveli'nden (lib/tariff.ts), İngilizce adlar HMRC'den gelir.
-import { getLatestMonth, lastFullYear } from "./hmrc";
+import { getLatestMonth, lastFullYear } from "./providers/hmrc";
 import { checkHs, matchesOfficial } from "./hs";
 import { getJson, inTurn, isObject, PAUSE } from "./http";
 import { EVERYDAY, plain, PRODUCTS, sectorOf, shortName, type Product, type Sector } from "./products";

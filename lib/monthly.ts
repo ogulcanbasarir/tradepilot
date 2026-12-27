@@ -4,8 +4,7 @@
 import { averagePrice, isProvisional, tonnesOf } from "./calc";
 import { complete, partial, unavailable } from "./completeness";
 import { inTurn } from "./http";
-import { censusProvider } from "./providers/census";
-import { turkiyeProvider } from "./providers/eurostatTurkiye";
+import { PROVIDERS } from "./providers/registry";
 import type { TradeRecord } from "./providers/types";
 import { SourceError, type Monthly, type MonthlySource } from "./types";
 
@@ -64,11 +63,11 @@ export async function getMonthly(hs: string, source: MonthlySource, today = new 
   const ask = { hs6: hs, partners: "all", freq: "M" } as const;
   try {
     if (source === "turkiye") {
-      const r = await turkiyeProvider.fetch({ ...ask, reporters: ["TR"], flow: "export", from: `${years[0]}-01-01`, to: `${years.at(-1)}-12-01` });
+      const r = await PROVIDERS.eurostatTurkiye.fetch({ ...ask, reporters: ["TR"], flow: "export", from: `${years[0]}-01-01`, to: `${years.at(-1)}-12-01` });
       return buildMonthly(source, r.records, r.sourceUpdatedAt, r.fetchedAt, today);
     }
     // Census büyük sorguda yavaşlıyor: her yıl ayrı istenir, aynı anda en çok ikisi. Biri gelmezse kart hiç gösterilmez.
-    const parts = await inTurn(years, 2, (y) => censusProvider.fetch({ ...ask, reporters: ["US"], flow: "import", from: `${y}-01-01`, to: `${y}-12-01` }));
+    const parts = await inTurn(years, 2, (y) => PROVIDERS.us_census.fetch({ ...ask, reporters: ["US"], flow: "import", from: `${y}-01-01`, to: `${y}-12-01` }));
     return buildMonthly(source, parts.flatMap((p) => p.records), null, parts.map((p) => p.fetchedAt).sort()[0], today);
   } catch (error) {
     if (error instanceof SourceError && error.kind === "noProduct") return buildMonthly(source, [], null, today.toISOString(), today);

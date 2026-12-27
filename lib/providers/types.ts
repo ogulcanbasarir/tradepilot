@@ -1,7 +1,7 @@
 // Bütün veri kaynaklarının ortak dili. Alanlar db/migrations/0001_init.sql içindeki trade_records ile eşleşir.
 // Kaynağın söylemediği veya emin olmadığımız bilgi "unknown" yazılır, tahmin edilmez.
-// eurostat_ds059341: AB dışı ülkelerin kendi bildirdiği ticaret (Türkiye), eurostat_comext: AB ülkelerininki (DS-045409)
-export type SourceKey = "eurostat_comext" | "eurostat_ds059341" | "uk_hmrc" | "tr_tuik" | "us_census" | "un_comtrade";
+import type { Dataset, SourceId } from "./sources";
+
 export type Flow = "import" | "export";
 export type FlowDetail = "total" | "general_imports" | "imports_for_consumption" | "domestic_exports" | "re_exports";
 export type Valuation = "FOB" | "CIF" | "FAS" | "CUSTOMS" | "OTHER" | "UNKNOWN";
@@ -10,7 +10,8 @@ export type TradeSystem = "general" | "special" | "unknown";
 export type Freq = "A" | "M"; // yıllık, aylık
 
 export type TradeRecord = {
-  source: SourceKey;
+  source: SourceId; // kurum: lib/providers/sources.ts
+  dataset: Dataset; // aynı kurumun veri setleri farklı kurallara bağlı olabilir
   reporter: string;
   partner: string; // ülke kodu; "WORLD" yalnızca açıkça istenirse gelir
   partnerBasis: PartnerBasis;
@@ -44,10 +45,18 @@ export type ProviderResult = {
   sourceUpdatedAt: string | null;
   fetchedAt: string;
   missing: string[]; // istenip hiç kaydı gelmeyen raporlayan ülkeler
+  // Kaynağın ayrıca söyledikleri. Söylemediyse alan yoktur.
+  totals?: TradeRecord[]; // kaynağın kendi toplam satırları (WORLD, AB içi, AB dışı); ülke kayıtlarıyla toplanmaz
+  years?: number[]; // cevapta yer alan bitmiş yıllar, kaydı boş olanlar dahil
+  description?: string; // resmî ürün tanımı
+  latestMonth?: number; // yayımlanan son ay, örnek: 202610
 };
 
+// Sağlayıcı, bir kaynağın tek bir sorgu türüdür. Eurostat ve UN Comtrade'in ikişer sağlayıcısı vardır ama kaynak kimlikleri tektir.
+export type ProviderKey = SourceId | "eurostatTurkiye" | "un_comtrade_russia";
 export interface TradeProvider {
-  key: SourceKey;
+  key: ProviderKey;
+  source: SourceId;
   covers(q: TradeQuery): boolean; // ağa gitmeden cevap verir
   fetch(q: TradeQuery): Promise<ProviderResult>; // covers false ise hata verir
 }

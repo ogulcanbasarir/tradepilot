@@ -1,9 +1,10 @@
 // Veri kaynaklarının ortak biçimi. Yeni bir kaynak eklenince o da verisini bu biçime çevirir.
 export type Currency = "€" | "£" | "$";
-export type SourceId = "eurostat" | "hmrc" | "census" | "comtrade";
+import type { ScreenSource, SourceId } from "./providers/sources";
+export type { ScreenSource, SourceId };
 // Census ve Comtrade ülkeyi menşeye göre yazar; Eurostat AB içinde, HMRC ise her zaman gönderen ülkeyi yazar.
-export const byOrigin = (source: SourceId): boolean => source === "census" || source === "comtrade";
-export type SideSource = SourceId | "turkiye"; // turkiye: Türkiye'nin kendi ihracatı (Eurostat DS-059341)
+export const byOrigin = (source: ScreenSource): boolean => source === "census" || source === "comtrade";
+export type SideSource = ScreenSource | "turkiye"; // turkiye: Türkiye'nin kendi ihracatı (Eurostat DS-059341)
 export type Mode = "sell" | "buy";
 
 // Toplamın durumu. partial: bir parçası kaynakta yok, rakam olduğundan küçük olabilir. unavailable: hesaplanamadı veya kaynak cevap vermedi.
@@ -118,7 +119,7 @@ export type Measure = { flowDetail: "general_imports" | "imports_for_consumption
 
 // Tek bir ülkenin tek bir üründeki ithalatı
 export type Detail = {
-  source: SourceId;
+  source: ScreenSource;
   currency: Currency;
   description: string; // kaynaktaki resmî ürün tanımı (İngilizce)
   year: number | null; // verisi olan son tam yıl

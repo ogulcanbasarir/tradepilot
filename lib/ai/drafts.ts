@@ -1,5 +1,6 @@
 // İlk temas e-postası taslağı. Hiçbir yere gönderilmez, yalnızca ekranda ve raporda gösterilir.
 // Konu, selamlama, kişisel açılış, satıcıyı tanıtan cümle ve imza burada yazılır; yapay zekâ yalnızca pazar notunu ve çağrıyı yazar, onlar da aşağıdaki kurallardan geçer.
+import { byScreen } from "../providers/sources";
 import { countryName } from "../countries";
 import type { Lang } from "../i18n";
 import { plainQuote, TERMS } from "./evidence";
@@ -13,7 +14,7 @@ export type DraftFacts = {
 export type DraftLang = "en" | "de" | "tr";
 export type Letter = { subject: string; hook: string; value: string; cta: string };
 export const WORDS = { least: 90, most: 150 };
-export const SOURCE_NAME = { eurostat: "Eurostat", hmrc: "HM Revenue & Customs (UK)", census: "US Census Bureau", comtrade: "UN Comtrade" };
+export const SOURCE_NAME = byScreen("name");
 
 // Ürünün üç dildeki ticari adı. name: cümle içinde; von: Almanca "von" sonrası çekim; noun: taslakta mutlaka geçmesi gereken kelime.
 type Goods = { en: string; de: string; von: string; tr: string; noun: Record<DraftLang, string> };

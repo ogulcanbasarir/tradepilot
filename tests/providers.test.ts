@@ -86,11 +86,11 @@ test("HS baskısı yıla göre", () => {
   assert.throws(() => hsEdition(2016));
 });
 
-const base = { source: "eurostat_comext", valuation: "CIF", currency: "EUR", flow: "import", flowDetail: "total", tradeSystem: "special", partnerBasis: "origin" } as const;
+const base = { source: "eurostat", dataset: "DS-045409", valuation: "CIF", currency: "EUR", flow: "import", flowDetail: "total", tradeSystem: "special", partnerBasis: "origin" } as const;
 
 test("comparable: aynı temel karşılaştırılır, her fark kendi nedeniyle reddedilir", () => {
   assert.deepEqual(comparable(base, base), { ok: true });
-  assert.deepEqual(comparable(base, { ...base, source: "tr_tuik" }), { ok: true }); // temel aynıysa kaynak farkı engel değil
+  assert.deepEqual(comparable(base, { ...base, dataset: "DS-059341" }), { ok: true }); // temel aynıysa kaynak farkı engel değil
   const changes = [
     [{ valuation: "FOB" }, "valuation"], [{ valuation: "CUSTOMS" }, "valuation"], [{ currency: "USD" }, "currency"],
     [{ flowDetail: "general_imports" }, "flowDetail"], [{ flow: "export" }, "flowDetail"],
@@ -112,8 +112,8 @@ test("comparable: bilinmeyen temel aynı sayılmaz", () => {
   assert.deepEqual(comparable(no, no), { ok: false, reason: "valuation" });
   const system = { ...base, tradeSystem: "unknown" } as const, partner = { ...base, partnerBasis: "unknown" } as const;
   assert.deepEqual(comparable(system, system), { ok: true }); // aynı kaynak, aynı kural
-  assert.deepEqual(comparable(system, { ...system, source: "tr_tuik" }), { ok: false, reason: "tradeSystem" });
-  assert.deepEqual(comparable(partner, { ...partner, source: "tr_tuik" }), { ok: false, reason: "partnerBasis" });
+  assert.deepEqual(comparable(system, { ...system, dataset: "DS-059341" }), { ok: false, reason: "tradeSystem" });
+  assert.deepEqual(comparable(partner, { ...partner, dataset: "DS-059341" }), { ok: false, reason: "partnerBasis" });
   assert.deepEqual(comparable(base, system), { ok: false, reason: "tradeSystem" });
 });
 

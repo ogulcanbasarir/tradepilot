@@ -1,6 +1,6 @@
 // UN Comtrade ülkelerinin ekranı. Yalnızca sunucuda çalışır ve yalnızca kullanıcının seçtiği tek ülke için sorgu gönderir.
 import { buildDetail, yearOf } from "./detail";
-import { comtradeProvider } from "./providers/comtrade";
+import { PROVIDERS } from "./providers/registry";
 import type { TradeRecord } from "./providers/types";
 import type { Detail, Warning } from "./types";
 
@@ -27,7 +27,7 @@ export function buildComtradeDetail(records: TradeRecord[], fetched: string, tod
 
 export async function getComtradeDetail(hs: string, country: string): Promise<Detail> {
   const today = new Date(), last = today.getFullYear() - 1;
-  const { records, fetchedAt } = await comtradeProvider.fetch({
+  const { records, fetchedAt } = await PROVIDERS.un_comtrade.fetch({
     hs6: hs, reporters: [country], partners: "all", flow: "import", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01`,
   });
   return buildComtradeDetail(records, fetchedAt, today);

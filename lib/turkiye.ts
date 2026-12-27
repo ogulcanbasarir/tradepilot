@@ -2,7 +2,7 @@
 // Rakamlar Türkiye'nin bildirdiği FOB ihracattır. Hedef ülkenin CIF ithalatıyla toplanmaz, aynı sütuna konmaz.
 import { growth, isProvisional, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
 import { complete, partial, unavailable } from "./completeness";
-import { turkiyeProvider } from "./providers/eurostatTurkiye";
+import { PROVIDERS } from "./providers/registry";
 import type { ProviderResult } from "./providers/types";
 import { SourceError, type ExportRow, type TurkiyeExports } from "./types";
 
@@ -38,7 +38,7 @@ export async function getTurkiyeExports(hs: string, wait = LONGEST_WAIT): Promis
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([
-      turkiyeProvider.fetch({ hs6: hs, reporters: ["TR"], partners: "all", flow: "export", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01` }),
+      PROVIDERS.eurostatTurkiye.fetch({ hs6: hs, reporters: ["TR"], partners: "all", flow: "export", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01` }),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SourceError("source", "eurostat", "Türkiye ihracatı zamanında gelmedi")), wait); }),
     ]);
     return buildExports(result, today);

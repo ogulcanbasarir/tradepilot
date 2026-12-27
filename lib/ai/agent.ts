@@ -3,7 +3,7 @@
 // verdiği her kod katalogda, her alıntı sayfada, her firma adresi arama sonucunda aranır, bulunmazsa atılır.
 // UN Comtrade verisi, yeniden dağıtım izni olmadığı için ajanda kullanılmaz.
 import { hostOf, linkKind } from "../badges";
-import { BUYERS } from "../buyers";
+import { BUYERS, type Buyer } from "../buyers";
 import { searchCatalog } from "../catalog";
 import { countryName, EU } from "../countries";
 import { checkHs } from "../hs";
@@ -16,7 +16,7 @@ import { tariffCodes, tariffName } from "../tariff";
 import { SourceError, type Market, type MarketRow, type Monthly } from "../types";
 import { claude, hasClaudeKey } from "./claude";
 import { aiDraft, DRAFT_SYSTEM, factsFor, marketSentence, problemsOf, SOURCE_NAME, templateDraft, type DraftFacts, type DraftLang } from "./drafts";
-import { codeFits, contactOf, countOf, findHook, findMaker, findQuote, findRole, labelOf, ownSite, producesInTurkiye, sameSite, TERMS } from "./evidence";
+import { codeFits, contactOf, countOf, findBusinessType, findHook, findMaker, findQuote, findRole, labelOf, ownSite, producesInTurkiye, sameSite, TERMS } from "./evidence";
 import { isSource, sourcesOf, type AgentEvent, type BuyerFinding, type Draft, type HsOption, type LogCode, type MarketPick, type NowCode, type Reason, type Season, type Source, type Step } from "./events";
 import { gemini, hasGeminiKey } from "./gemini";
 import { AiError, pickProvider, PROVIDER_NAME, type Answer, type Ask, type Capability, type Provider } from "./provider";
@@ -252,12 +252,15 @@ export function acceptFound(data: unknown, found: string[], countries: string[])
     seen.add(hostOf(url));
     return [{
       id: `s${i}`, name, country, countryKnown: false, url, from: "search", label: "candidate", note: null, quote: null, hook: null, roleWord: null, producesInTurkiye: false, opened: false, contact: null,
+      businessType: "Unknown", productRelevance: null, evidenceDescription: null, lastVerifiedDate: null, researchMethod: "live_web_research",
       source: { kind: ownSite(url, name) ? "website" : "external", label: hostOf(url), url },
     }];
   }).slice(0, MOST_FOUND);
 }
+const noteOf = (b: Buyer) => { const text = (lang: Lang) => [b.productRelevance?.[lang], b.evidenceDescription?.[lang]].filter(Boolean).join(" "); return { tr: text("tr"), en: text("en") }; };
 export const pilotBuyers = (hs: string): BuyerFinding[] => BUYERS.filter((b) => b.hs.includes(hs)).map((b, i) => ({
-  id: `p${i}`, name: b.name, country: b.country, countryKnown: true, url: b.source, from: "pilot", label: "candidate", note: b.note, quote: null, hook: null, roleWord: null, producesInTurkiye: false, opened: false, contact: null,
+  id: `p${i}`, name: b.name, country: b.country, countryKnown: true, url: b.source, from: "pilot", label: "candidate", note: noteOf(b), quote: null, hook: null, roleWord: null, producesInTurkiye: false, opened: false, contact: null,
+  businessType: b.businessType, productRelevance: b.productRelevance, evidenceDescription: b.evidenceDescription, lastVerifiedDate: b.lastVerifiedDate, researchMethod: b.researchMethod,
   source: { kind: linkKind(b.source), label: hostOf(b.source), url: b.source },
 }));
 
@@ -277,10 +280,17 @@ async function check(b: BuyerFinding, terms: string[], open: OpenPage, signal?: 
   // Kendi üretimi Türkiye'de olan firmaya "menşe Türkiye" diye atıf yapılmaz.
   const facts = { opened: true, quote, hook: made && hook?.kind === "origin" ? null : hook, roleWord: findRole(seen), producesInTurkiye: made };
   const url = quote ? where.url : page.url;
+  // Pilot kaydın elle kontrol edilmiş sınıfı değişmez. Canlı araştırmada sınıf yalnızca firmanın kendi sayfasındaki cümleden okunur, yapay zekâya sorulmaz.
+  const same = (s: string) => ({ tr: s, en: s }); // sayfadan alınan cümle çevrilmez
+  const type = own && b.from === "search" ? findBusinessType(seen) : null;
+  const classified = b.from === "search" && own ? {
+    businessType: type?.type ?? "Unknown" as const, evidenceDescription: type && same(type.quote), productRelevance: quote ? same(quote) : null, lastVerifiedDate: dayOf(new Date()),
+  } : {};
   // Başka siteye yönlenen adres firmanın kendi sitesi sayılmaz.
   const kind = own ? "website" as const : "external" as const;
-  return { buyer: { ...b, ...facts, url, label: labelOf({ ...facts, ownSite: own }), source: { kind, label: hostOf(url), url } }, page };
+  return { buyer: { ...b, ...facts, ...classified, url, label: labelOf({ ...facts, ownSite: own }), source: { kind, label: hostOf(url), url } }, page };
 }
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const decodeURI_ = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 async function contact(b: BuyerFinding, page: Page | null, open: OpenPage, signal?: AbortSignal): Promise<BuyerFinding> {

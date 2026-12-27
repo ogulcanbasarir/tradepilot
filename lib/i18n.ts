@@ -2,14 +2,18 @@
 import type { DemoReason, HookKind, Label, LogCode, NowCode, Reason, Step } from "./ai/events";
 import type { ProviderId } from "./ai/provider";
 import type { SourceKind } from "./badges";
-import type { Region } from "./buyers";
+import type { BusinessType, Region } from "./buyers";
 import type { Form } from "./hs";
-import type { Currency, MirrorPartner, MonthlySource, SideSource, SourceId } from "./types";
+import { byScreen, SOURCES, TURKIYE } from "./providers/sources";
+import type { Currency, MirrorPartner, MonthlySource, ScreenSource, SideSource } from "./types";
 
 export type Lang = "tr" | "en";
 
 // Census API kullanım şartı bu cümlenin aynen gösterilmesini ister, bu yüzden iki dilde de İngilizce yazılır.
 export const CENSUS_NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
+
+// "Kaynak: Eurostat, DS-045409" gibi satırlar kimlik kaydından üretilir.
+const credits = (word: string) => Object.fromEntries(Object.entries(byScreen("credit")).map(([id, c]) => [id, `${word}: ${c}`])) as Record<ScreenSource, string>;
 
 const tr = {
   analysis: "Pazar analizi",
@@ -56,9 +60,9 @@ const tr = {
     hmrc: "Kaynakta sevkiyat ülkesi Türkiye olan malı ölçer. Türk malı başka bir ülke üzerinden geldiyse bu orana girmeyebilir.",
     census: "Kaynakta menşe ülkesi Türkiye olan malı ölçer.",
     comtrade: "Kaynakta ortağı Türkiye olan malı ölçer. BM kuralı menşe ülkesini ister, ülkenin uygulaması farklı olabilir.",
-  } as Record<SourceId, string>,
+  } as Record<ScreenSource, string>,
   period: (y: number) => `Veri dönemi: ${y} yılı.`,
-  sourceLink: { eurostat: "Kaynak: Eurostat, DS-045409", hmrc: "Kaynak: HM Revenue & Customs, uktradeinfo.com", census: "Kaynak: US Census Bureau, International Trade API", comtrade: "Kaynak: UN Comtrade" } as Record<SourceId, string>,
+  sourceLink: credits("Kaynak"),
   notCompanies: "Bu tablo ülkeleri gösterir, firma listesi değildir.",
   aboutCode: "Ürün tanımı ve kod bilgisi",
   sellTitle: (c: string) => `Satış analizi: ${c} pazarı`,
@@ -169,7 +173,7 @@ const tr = {
     hmrc: "Ülke: sevkiyat ülkesi (country of dispatch), menşe ülkesi değil.",
     census: "Ülke: menşe ülkesi. Değer: genel ithalat, CIF, dolar.",
     comtrade: "Ülke: BM kuralına göre menşe ülkesi. Değer: dolar.",
-  } as Record<SourceId, string>,
+  } as Record<ScreenSource, string>,
   ukNote: "Birleşik Krallık kendi gümrük idaresinin verisidir, sterlindir ve sıralamaya girmez.",
   usSourcesNote: "Dikkat: AB üyesi satırlarda AB payı gönderen ülkeyi, ABD payı üreten ülkeyi gösterir. O satırlarda iki payı birbiriyle karşılaştırma.",
   usAlternativeRule: "ABD sayfasında AB üyeleri alternatif kaynak olarak önerilmez, çünkü iki kaynak ülkeyi farklı tanımlar (gönderen ülke ve üreten ülke).",
@@ -344,7 +348,7 @@ const tr = {
     } as Record<Label, { name: string; about: string }>,
     countryGuess: "ülke doğrulanmadı",
     live: "canlı araştırma",
-    pilot: (d: string) => `pilot kayıt, elle kontrol ${d}`,
+    pilot: (d: string | null) => (d ? `pilot kayıt, elle kontrol ${d}` : "pilot kayıt, kontrol tarihi bilinmiyor"),
     pilotNote: "Pilot kayıttaki not:",
     checking: "Sayfası kontrol ediliyor.",
     noQuote: "Sayfa açıldı, ürünün geçtiği bir cümle bulunamadı.",
@@ -451,7 +455,7 @@ const tr = {
     external: { name: "Rapor veya dizin", about: "Firmanın kendi sitesinden değil, üçüncü bir kaynaktan gelen bilgi." },
     inference: { name: "Çıkarım", about: "Kaynaktaki rakamlardan hesaplanan veya yorumlanan sonuç. Tablolardaki pay, değişim ve kilo fiyatı sütunları da hesaplamadır." },
   } as Record<SourceKind, { name: string; about: string }>,
-  badgeSource: { eurostat: "Eurostat", hmrc: "HMRC", census: "US Census", comtrade: "UN Comtrade" } as Record<SourceId, string>,
+  badgeSource: byScreen("short"),
   buyers: {
     title: "Örnek alıcı ve ithalatçı firmalar (Pilot)",
     note: "Bu liste tüm pazarı kapsamaz; kamuya açık kaynaklardan doğrulanmış örnek firmalardır. Aktif alım veya güvenilirlik garantisi değildir.",
@@ -459,7 +463,13 @@ const tr = {
     others: "Diğer ülkeler",
     region: { europe: "Avrupa", northAmerica: "Kuzey Amerika", middleEast: "Orta Doğu" } as Record<Region, string>,
     source: "Kaynak",
-    checked: (d: string) => `Kaynak sayfaları ${d} tarihinde kontrol edildi.`,
+    checked: (d: string | null) => (d ? `Kontrol tarihi: ${d}` : "Kontrol tarihi bilinmiyor"),
+    type: {
+      Importer: "İthalatçı", Wholesaler: "Toptancı", Distributor: "Dağıtıcı", Retailer: "Perakendeci", Producer: "Üretici", Processor: "İşleyici / paketleyici",
+      "Seafood trader": "Deniz ürünleri satıcısı", Unknown: "Türü doğrulanmadı",
+    } as Record<BusinessType, string>,
+    typeNote: "Firma türü yalnızca kaynakta yazana göre verilir. Ürünü satması ithalatçı olduğunu, ithalatçı olması da Türkiye'den aldığını göstermez.",
+    typeSource: "Firma türünün dayanağı:",
   },
   monthly: {
     title: { turkiye: "Aylık eğilim ve mevsimsellik: Türkiye'nin toplam ihracatı", census: "Aylık eğilim ve mevsimsellik: ABD'nin toplam ithalatı" } as Record<MonthlySource, string>,
@@ -475,7 +485,7 @@ const tr = {
     valueButton: "Değer",
     priceButton: (s: string) => `Fiyat, ${s}/kg`,
     year: "Yıl",
-    source: (id: MonthlySource, u: string | null, f: string) => `Kaynak: ${id === "turkiye" ? "Eurostat, DS-059341, Türkiye'nin bildirimi" : "US Census Bureau, International Trade API"}.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+    source: (id: MonthlySource, u: string | null, f: string) => `Kaynak: ${id === "turkiye" ? "Eurostat, DS-059341, Türkiye'nin bildirimi" : SOURCES.us_census.credit}.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
     failed: "Aylık veri şu an alınamadı. Sayfadaki diğer bilgiler etkilenmedi.",
   },
   fobValue: "FOB değer (mn €)",
@@ -505,14 +515,14 @@ const tr = {
   importersIncomplete: (c: string, y: number) => `${y} yılı kaydı olmayan ülkeler listede yer almıyor: ${c}.`,
   descriptionMismatch: "İki kaynağın bu kod için verdiği ürün tanımları uyuşmuyor. Kodu tarife cetvelinden kontrol et.",
   nameMismatch: "Kaydettiğimiz kısa ad, kaynaktaki tanımla uyuşmadığı için kullanılmadı.",
-  source: (id: SourceId, u: string | null, f: string, y: number | null) =>
+  source: (id: ScreenSource, u: string | null, f: string, y: number | null) =>
     `${{ eurostat: "Kaynak: Eurostat, DS-045409.", hmrc: "Kaynak: HM Revenue & Customs, uktradeinfo.com, Open Government Licence v3.0.", census: `Kaynak: US Census Bureau, International Trade API. ${CENSUS_NOTICE}`, comtrade: "Kaynak: UN Comtrade." }[id]}${y ? ` Veri yılı ${y}.` : ""}${u ? (id === "eurostat" ? ` Kaynağın güncellemesi ${u}.` : ` Kaynağın yayımladığı son ay ${u}.`) : " Kaynağın güncelleme tarihi alınamadı."} Çekildiği tarih ${f}.`,
   method: {
     eurostat: "AB ülkelerinin yıllık ithalat beyanları, euro. Değerler sınıra kadar olan navlun ve sigortayı içerir (CIF), bu yüzden FOB ihracat fiyatıyla doğrudan karşılaştırılamaz. Kilo fiyatı, değerin net ağırlığa bölümüdür. AB dışından ithalatta ülke menşe ülkesidir (malın üretildiği yer); AB içi alımda sevk ülkesidir. Bu yüzden önce başka bir AB ülkesine girip oradan gelen Türk malı Türkiye satırında görünmez. Gizli tutulan ticaret ürün satırlarında yer almaz. Rakamlar sonradan güncellenebilir. Türkiye'nin kendi ithalatı bu kaynakta yoktur.",
     hmrc: "Birleşik Krallık ithalatı, sterlin. Değerler sınıra kadar olan navlun ve sigortayı içerir (CIF), bu yüzden FOB ihracat fiyatıyla doğrudan karşılaştırılamaz. Yalnızca 12 ayı da yayımlanmış yıllar gösterilir. Ülke, sevkiyat ülkesidir: HMRC bunu son ticari işlemin yapıldığı ülke diye tanımlar, malın üretildiği veya yola çıktığı ülke olmayabilir. Gizli tutulan ve düşük değerli işlemler ürün satırlarında yer almayabilir. Kaynak rakamları düzenli olarak günceller. Eurostat ile yöntem farkları vardır, iki kaynağı birebir karşılaştırma.",
     census: "ABD ithalatı, dolar. Ana rakam genel ithalatın CIF değeridir (navlun ve sigorta dahil), bu yüzden FOB ihracat fiyatıyla doğrudan karşılaştırılamaz; gümrük değeri ayrı satırda verilir. ABD'nin ihracatı (FAS değeri) bu sayfada yoktur. Ülke, menşe ülkesidir. Miktar 10 haneli alt kodlardan toplanır, birimleri farklıysa gösterilmez. Yalnızca aralık ayı yayımlanmış yıllar gösterilir. Kaynak rakamları sonradan güncelleyebilir. Dolar rakamları euro veya sterlinle toplanmaz ve sıralanmaz.",
     comtrade: "Ülkenin Birleşmiş Milletler'e bildirdiği yıllık ithalat, dolar. Değerleme türü ülkeye göre değişir: çoğu CIF (navlun ve sigorta dahil), Kanada, Meksika ve Güney Afrika FOB bildirir. Bu sayfadaki tür, ithalat rakamının yanında yazar. Ülke, BM kuralına göre menşe ülkesidir. Bir ülke kendi tedarikçileri arasında görünüyorsa bu, yurt dışından geri gelen kendi malıdır. Kilo fiyatı, değerin net ağırlığa bölümüdür. BM'nin kendi tahmin ettiği ağırlıklar kullanılmaz. Eksik yıl veya ülke, başka ülkelerin bildirimiyle doldurulmaz. Kaynak rakamları sonradan güncelleyebilir. Dolar rakamları euro veya sterlinle toplanmaz ve sıralanmaz.",
-  } as Record<SourceId, string>,
+  } as Record<ScreenSource, string>,
   noSaved: "Kayıtlı arama yok. Pazar analizi ekranındaki Kaydet düğmesiyle ekleyebilirsin.",
   retry: "Tekrar dene",
   errors: {
@@ -574,7 +584,7 @@ const en: typeof tr = {
     comtrade: "Counts goods whose partner in the source is Türkiye. The UN rule asks for country of origin; a country may apply it differently.",
   },
   period: (y) => `Data period: ${y}.`,
-  sourceLink: { eurostat: "Source: Eurostat, DS-045409", hmrc: "Source: HM Revenue & Customs, uktradeinfo.com", census: "Source: US Census Bureau, International Trade API", comtrade: "Source: UN Comtrade" },
+  sourceLink: credits("Source"),
   notCompanies: "This table shows countries. It is not a list of companies.",
   aboutCode: "Product description and code details",
   sellTitle: (c) => `Sell analysis: the market in ${c}`,
@@ -857,7 +867,7 @@ const en: typeof tr = {
     },
     countryGuess: "country not verified",
     live: "live research",
-    pilot: (d) => `pilot record, checked by hand ${d}`,
+    pilot: (d) => (d ? `pilot record, checked by hand ${d}` : "pilot record, check date unknown"),
     pilotNote: "Note in the pilot record:",
     checking: "Checking its page.",
     noQuote: "The page opened, but no sentence naming the product was found.",
@@ -961,7 +971,7 @@ const en: typeof tr = {
     external: { name: "Report or directory", about: "Information from a third party, not from the company's own website." },
     inference: { name: "Derived", about: "Result calculated or interpreted from the source figures. Share, change and price per kg columns in the tables are also calculated." },
   },
-  badgeSource: { eurostat: "Eurostat", hmrc: "HMRC", census: "US Census", comtrade: "UN Comtrade" },
+  badgeSource: byScreen("short"),
   buyers: {
     title: "Sample buyers and importers (Pilot)",
     note: "This list does not cover the whole market; these are sample companies verified from public sources. It is not a guarantee of active buying or reliability.",
@@ -969,7 +979,13 @@ const en: typeof tr = {
     others: "Other countries",
     region: { europe: "Europe", northAmerica: "North America", middleEast: "Middle East" },
     source: "Source",
-    checked: (d) => `Source pages were checked on ${d}.`,
+    checked: (d) => (d ? `Checked on ${d}` : "Check date unknown"),
+    type: {
+      Importer: "Importer", Wholesaler: "Wholesaler", Distributor: "Distributor", Retailer: "Retailer", Producer: "Producer", Processor: "Processor / packer",
+      "Seafood trader": "Seafood seller", Unknown: "Type not verified",
+    },
+    typeNote: "The company type is given only as stated in the source. Selling a product does not make a company an importer, and being an importer does not mean it buys from Türkiye.",
+    typeSource: "Basis for the company type:",
   },
   monthly: {
     title: { turkiye: "Monthly trend and seasonality: Türkiye's total exports", census: "Monthly trend and seasonality: total US imports" },
@@ -985,7 +1001,7 @@ const en: typeof tr = {
     valueButton: "Value",
     priceButton: (s) => `Price, ${s}/kg`,
     year: "Year",
-    source: (id, u, f) => `Source: ${id === "turkiye" ? "Eurostat, DS-059341, as reported by Türkiye" : "US Census Bureau, International Trade API"}.${u ? ` Source updated ${u}.` : ""} Retrieved ${f}.`,
+    source: (id, u, f) => `Source: ${id === "turkiye" ? "Eurostat, DS-059341, as reported by Türkiye" : SOURCES.us_census.credit}.${u ? ` Source updated ${u}.` : ""} Retrieved ${f}.`,
     failed: "Monthly data is not available right now. The rest of the page is not affected.",
   },
   fobValue: "FOB value (€M)",
@@ -1043,17 +1059,12 @@ export const TEXT = { tr, en };
 export type Text = typeof tr;
 
 // Kaynakların kendi veri tablosu sayfaları
-export const SOURCE_URL: Record<SourceId, string> = {
-  eurostat: "https://ec.europa.eu/eurostat/databrowser/view/ds-045409/default/table?lang=en",
-  hmrc: "https://www.uktradeinfo.com/trade-data/ots-custom-table/",
-  census: "https://www.census.gov/foreign-trade/reference/definitions/",
-  comtrade: "https://comtrade.un.org/en/trade-statistics",
-};
+export const SOURCE_URL = byScreen("url");
 
 // Kaynağın kendi sayfasında aynı ülke, ürün ve yılın toplamını açar; ekrandaki ana rakam oradan karşılaştırılabilir.
 export const comtradeUrl = (reporter: number, hs: string, year: number) =>
   `https://comtrade.un.org/en/trade-statistics?freq=A&flow=M&cmd=${hs}&reporter=${reporter}&period=${year}&aggregate=NONE&breakdown=PLUS`;
-export const EXPORTS_URL = "https://ec.europa.eu/eurostat/databrowser/view/ds-059341/default/table?lang=en";
+export const EXPORTS_URL = TURKIYE.url;
 
 export function formatters(lang: Lang) {
   const locale = lang === "tr" ? "tr-TR" : "en-GB";

@@ -2,7 +2,7 @@
 // Ana rakam genel ithalatın CIF değeridir, çünkü AB ve Birleşik Krallık ekranları da CIF gösterir.
 // Gümrük değeri ve tüketim için ithalat ayrı satırlarda verilir; hiçbiri birbiriyle toplanmaz.
 import { buildDetail, sumOf, yearOf } from "./detail";
-import { censusProvider } from "./providers/census";
+import { PROVIDERS } from "./providers/registry";
 import type { TradeRecord } from "./providers/types";
 import type { Detail, Measure, Warning } from "./types";
 
@@ -37,7 +37,7 @@ export function buildUsDetail(records: TradeRecord[], fetched: string): Detail {
 // Aralık ayı yayımlanmamış yıl için Census kayıt döndürmez, bu yüzden eksik yıl tam yıl gibi görünmez.
 export async function getUsDetail(hs: string): Promise<Detail> {
   const last = new Date().getFullYear() - 1;
-  const { records, fetchedAt } = await censusProvider.fetch({
+  const { records, fetchedAt } = await PROVIDERS.us_census.fetch({
     hs6: hs, reporters: ["US"], partners: "all", flow: "import", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01`,
   });
   return buildUsDetail(records, fetchedAt);

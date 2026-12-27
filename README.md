@@ -45,14 +45,16 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `data/tariff-tr.json` | 2026 Türk Gümrük Tarife Cetveli, 6 haneli kodlar (Karar 10781, Resmî Gazete 30.12.2025) |
 | `tools/tarife.py` | Yeni yılın cetvelinden yukarıdaki dosyayı üretir (yılda bir) |
 | `lib/market.ts` | Kaynakları birleştirir |
-| `lib/hmrc.ts` | Birleşik Krallık verisini çeker ve doğrular |
+| `lib/providers/sources.ts` | Kaynakların tek kimlik kaydı: ad, adres, veri seti, atıf (`eurostat`, `hmrc`, `us_census`, `un_comtrade`). Türkiye'nin bildirimi de Eurostat'tan gelir |
+| `lib/providers/registry.ts` | Sağlayıcı listesi ve hangi ülkenin hangi sağlayıcıdan okunacağı |
+| `lib/hmrc.ts` | HMRC kayıtlarını ekran biçimine çevirir; veriyi `lib/providers/hmrc.ts` çeker ve doğrular |
 | `lib/providers/` | Kaynakları ortak kayıt biçimine çevirir (`TradeProvider`) ve karşılaştırma kuralı. ABD ekranı bu yapıyı kullanır, AB ve İngiltere eski yolu |
 | `lib/providers/census.ts` | ABD verisi (US Census). `.env.local` içinde `CENSUS_API_KEY` ister |
 | `lib/providers/comtrade.ts`, `lib/comtrade.ts` | UN Comtrade ülkeleri (liste `lib/countries.ts` içinde, `COMTRADE`). `.env.local` içinde `COMTRADE_API_KEY` ister |
 | `lib/detail.ts` | Yıllık kayıtlardan ülke ekranı hesabı (Census ve Comtrade) |
 | `lib/providers/eurostatTurkiye.ts` | Türkiye'nin kendi ihracat ve ithalatı (Eurostat DS-059341) |
 | `lib/turkiye.ts` | Satış modundaki "Türkiye hangi ülkelere satıyor" tablosunun hesabı |
-| `data/buyers-pilot.json`, `lib/buyers.ts` | Satış modundaki örnek firma kartı (pilot, elle hazırlandı: levrek ve bal). Yalnızca firma adı ve kamuya açık kaynak; kişi, e-posta ve telefon eklenmez |
+| `data/buyers-pilot.json`, `lib/buyers.ts` | Satış modundaki örnek firma kartı (pilot, elle hazırlandı: levrek ve bal). Her kayıtta firma türü, ürün, kanıt ve kontrol tarihi vardır; "Importer" yalnızca firmanın kendi sayfası ithalat yaptığını yazıyorsa kullanılır. Yalnızca firma adı ve kamuya açık kaynak; kişi, e-posta ve telefon eklenmez |
 | `lib/badges.ts`, `components/SourceBadge.tsx` | Kaynak rozetleri: veri sağlayıcı, web sitesi, rapor veya dizin, çıkarım |
 | `lib/monthly.ts` | Aylık eğilim ve mevsimsellik kartı: Türkiye ihracatı (FOB €) ve ABD ithalatı (CIF $) |
 | `lib/census.ts` | Census kayıtlarını ABD ekranının biçimine çevirir |
@@ -66,7 +68,7 @@ Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozu
 | `tests/` | Otomatik testler |
 | `lib/i18n.ts` | Ekrandaki Türkçe ve İngilizce yazılar |
 | `lib/countries.ts` | Ülke listesi ve adları |
-| `lib/eurostat.ts` | Eurostat'tan veriyi çeker ve doğrular |
+| `lib/eurostat.ts` | Eurostat kayıtlarını ekran biçimine çevirir; veriyi `lib/providers/eurostat.ts` çeker ve doğrular |
 | `app/api/` | Ekranın veri istediği adresler |
 | `components/` | Ekranın parçaları |
 | `app/globals.css` | Renkler ve görünüm |

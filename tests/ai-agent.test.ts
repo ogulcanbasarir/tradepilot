@@ -11,8 +11,8 @@ import { buildReport } from "../lib/ai/report";
 import { askGemini, gemini } from "../lib/ai/gemini";
 import { AiError, type Provider } from "../lib/ai/provider";
 import { isSource, readSse, sourcesOf, toSse, type AgentEvent, type BuyerFinding, type HookKind, type MarketPick } from "../lib/ai/events";
-import { codeFits, contactOf, findHook, findMaker, findQuote, plainQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
-import { createGet, createReader, isPublicIp, parseSiteUrl, readHtml, readSite, safeLookup, SiteError, type Page } from "../lib/ai/siteReader";
+import { codeFits, contactOf, findBusinessType, findHook, findMaker, findQuote, findRole, plainQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
+import { createGet, createReader, isPublicIp, parseSiteUrl, readHtml, readSite, safeLookup, SiteError, type OpenPage, type Page } from "../lib/ai/siteReader";
 import { BUYERS } from "../lib/buyers";
 import { SourceError, type Market, type MarketRow, type Monthly, type Supplier } from "../lib/types";
 
@@ -581,3 +581,50 @@ test("Claude araması HTTP 200 içinde hata dönerse 'sonuç yok' sanılmaz", ()
   assert.deepEqual((await answer([])).found, []); // gerçekten sonuç yok
   assert.deepEqual((await answer([{ url: "https://a.de/" }], error("max_uses_exceeded"))).found, ["https://a.de/"]); // bulunanlar atılmaz
 }));
+
+test("firma türü yalnızca firmanın kendisi için yazdığı cümleden okunur", () => {
+  const type = (s: string) => findBusinessType(s)?.type ?? null;
+  for (const [s, want] of [
+    ["We are a leading importer of fresh fish.", "Importer"], ["We directly import sea bass from several countries.", "Importer"], ["Wir sind ein Importeur von Honig.", "Importer"], ["Doğrudan ithal ediyoruz ve dağıtıyoruz.", "Importer"],
+    ["We are a family-run seafood wholesaler in Hull.", "Wholesaler"], ["Wir sind Großhändler für Fisch.", "Wholesaler"], ["We distribute chilled fish nationwide.", "Distributor"],
+    ["We are one of the largest producers of sea bass.", "Producer"], ["We process and pack fish in Urk.", "Processor"], ["We are a seafood trading company.", "Seafood trader"], ["We are an online retailer of honey.", "Retailer"],
+  ] as const) assert.equal(type(s), want, s);
+  for (const s of [
+    "Fresh sea bass, 400/600 g", "Sea bass from Turkey, in stock now.", "Germany is one of the largest importers of honey.", "Our customers are mainly importers, retailers and wholesalers.",
+    "We are a trusted supplier to importers and wholesalers.", "We do not import our fish.", "We are not an importer.", "Are you an importer?", "Import regulations apply to honey.", "Imported",
+  ]) assert.equal(type(s), null, s);
+  assert.equal(findBusinessType("Welcome.\nWe are an importer of honey.")!.quote, "We are an importer of honey.");
+});
+
+test("müşteriyi anlatan kelime firmanın rolü sayılmaz", () => {
+  assert.equal(findRole("Our customers are mainly importers and wholesalers."), null);
+  assert.equal(findRole("We supply to importers."), null);
+  assert.equal(findRole("We are an importer of fish."), "importer");
+  assert.equal(findRole("Our clients are importers. Seafood Wholesale since 1980"), "Wholesale");
+});
+
+test("canlı bulunan firmanın türü sayfadan okunur; satmak ithalatçı yapmaz, pilot kaydın türü değişmez", async () => {
+  const site = (sentence: string): OpenPage => async (url) => page(`<title>Nordfisch</title><p>Wolfsbarsch frisch auf Eis aus der Türkei.</p><p>${sentence}</p>`, url);
+  const found = async (sentence: string, by: Partial<Provider> = {}) => {
+    const ask: Provider["ask"] = async (q) => (q.searches ? { data: { terms: ["wolfsbarsch"], companies: [{ name: "Nordfisch", country: "DE", url: "https://nordfisch.de/bass" }] }, queries: [], found: ["https://nordfisch.de/bass"] } : { data: {}, queries: [], found: [] });
+    const list = await collect((emit) => research({ hs: "030284", company: "Ege", lang: "tr" }, deps({ ai: { ...claude, ask, ...by }, open: site(sentence) }), emit));
+    return last(list, "buyers").buyers;
+  };
+  const sells = (await found("Jetzt im Shop kaufen.")).find((b) => b.name === "Nordfisch")!;
+  assert.deepEqual([sells.businessType, sells.evidenceDescription, sells.researchMethod], ["Unknown", null, "live_web_research"]);
+  assert.match(sells.productRelevance!.tr, /Wolfsbarsch/);
+  assert.match(sells.lastVerifiedDate!, /^\d{4}-\d{2}-\d{2}$/);
+  const all = await found("Wir importieren Fisch aus Griechenland."), nord = all.find((b) => b.name === "Nordfisch")!;
+  assert.deepEqual([nord.businessType, nord.evidenceDescription], ["Importer", { tr: "Wir importieren Fisch aus Griechenland.", en: "Wir importieren Fisch aus Griechenland." }]);
+  const pilots = all.filter((b) => b.from === "pilot");
+  assert.deepEqual(pilots.filter((b) => b.businessType === "Importer").map((b) => b.name), ["Fag Trading"]);
+  const { firms } = buildReport({ lang: "tr", today: new Date(), company: null, site: null, hs: "030284", product: "x", provider: "claude", picks: [], season: null, buyers: all, drafts: [] });
+  const firm = (name: string) => firms.find((f) => f.name === name)!;
+  assert.deepEqual([firm("Nordfisch").typeName, firm("Fag Trading").typeName, firm("Netuno USA Inc.").typeName], ["İthalatçı", "İthalatçı", "Toptancı"]);
+  assert.match(firm("Nordfisch").evidence!, /"Wir importieren Fisch aus Griechenland\."/);
+});
+
+test("açılamayan veya firmanın olmayan sayfadan tür çıkarılmaz, tarih boş kalır", () => {
+  const [b] = acceptFound({ companies: [{ name: "Nordfisch", country: "DE", url: "https://nordfisch.de/bass" }] }, ["https://nordfisch.de/bass"], ["DE"]);
+  assert.deepEqual([b.businessType, b.productRelevance, b.evidenceDescription, b.lastVerifiedDate, b.researchMethod], ["Unknown", null, null, null, "live_web_research"]);
+});

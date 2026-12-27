@@ -57,8 +57,9 @@ export default function ResearchReport({ report, lang, onClose }: { report: Repo
         <p className="report-note">{a.buyersNote}</p>
         {report.firms.map((b) => (
           <div key={b.name} className="report-firm">
-            <h3>{b.name} <span className={`badge ${b.label === "verified" ? "good" : b.label === "likely" ? "watch" : "neutral"}`}>{b.labelName}</span> <small>{b.country}</small></h3>
+            <h3>{b.name} <span className={`badge ${b.label === "verified" ? "good" : b.label === "likely" ? "watch" : "neutral"}`}>{b.labelName}</span> {b.typeName && <span className="badge neutral">{b.typeName}</span>} <small>{b.country}</small></h3>
             {b.quote ? <blockquote lang="">“{b.quote}”</blockquote> : <p>{b.fallback}</p>}
+            {b.evidence && <p>{b.evidence}</p>}
             {b.caution && <p>{b.caution}</p>}
             <dl>
               <div><dt>{t.buyers.source}</dt><dd>{link(b.source)}</dd></div>

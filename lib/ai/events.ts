@@ -1,7 +1,8 @@
 // Araştırma ajanının ekrana gönderdiği olaylar. Hem sunucu hem tarayıcı kullanır; burada ağ veya anahtar kullanılmaz.
 import type { SourceKind } from "../badges";
 import type { Lang } from "../i18n";
-import type { Currency, SourceId } from "../types";
+import type { BuyerFacts } from "../buyers";
+import type { Currency, ScreenSource } from "../types";
 import type { AiErrorKind, ProviderId } from "./provider";
 
 export const STEPS = [1, 2, 3, 4, 5, 6] as const;
@@ -18,7 +19,7 @@ export type Profile = { company: string | null; site: string | null; summary: st
 export type HsOption = { hs: string; name: Record<Lang, string>; why: string; source: Source };
 export type Reason = "size" | "growing" | "lastYear" | "room" | "strong" | "ownCurrency";
 export type MarketPick = {
-  code: string; year: number; currency: Currency; data: SourceId;
+  code: string; year: number; currency: Currency; data: ScreenSource;
   value: number; change: number | null; annual: number | null;
   shareTR: number | null; rankTR: number | null; priceTR: number | null; price: number | null; // null: kaynakta yok, sıfır değil
   reasons: Reason[]; source: Source;
@@ -33,7 +34,7 @@ export type BuyerFinding = {
   label: Label; note: Record<Lang, string> | null;
   quote: string | null; hook: Hook | null; roleWord: string | null; producesInTurkiye: boolean;
   opened: boolean; contact: Contact | null; source: Source;
-};
+} & Partial<BuyerFacts>; // sınıflandırma alanları sonradan eklendi, olmayabilir
 export type Draft = { buyer: string; name: string; lang: string; subject: string; body: string; by: "template" | ProviderId; sources: Source[] };
 
 export type LogCode =

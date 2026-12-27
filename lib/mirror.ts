@@ -3,8 +3,7 @@
 // Türkiye euro, diğer ülkeler dolar. İki tablo ayrı kalır; kur çevrilmez, toplam alınmaz, birlikte sıralanmaz.
 import { growth, pricePerKg, tonnesOf } from "./calc";
 import { buildMonthly, yearsShown } from "./monthly";
-import { comtradeRussiaProvider } from "./providers/comtrade";
-import { turkiyeProvider } from "./providers/eurostatTurkiye";
+import { PROVIDERS } from "./providers/registry";
 import type { ProviderResult, TradeRecord } from "./providers/types";
 import { getTurkiyeExports } from "./turkiye";
 import { SourceError, type Mirror, type MirrorPartner, type TurkiyeExports } from "./types";
@@ -45,8 +44,8 @@ export async function getMirror(hs: string, today = new Date()): Promise<Mirror>
   // İlk iki sorgu sayfadaki ihracat tablosu ve aylık kartla aynıdır, saklanan cevap kullanılır.
   const [turkiye, monthly, partners] = await Promise.allSettled([
     getTurkiyeExports(hs, LONGEST_WAIT),
-    turkiyeProvider.fetch({ hs6: hs, reporters: ["TR"], partners: "all", flow: "export", freq: "M", from: `${months[0]}-01-01`, to: `${months.at(-1)}-12-01` }),
-    comtradeRussiaProvider.fetch({ hs6: hs, reporters: MIRROR_PARTNERS, partners: ["RU", "WORLD"], flow: "export", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01` }),
+    PROVIDERS.eurostatTurkiye.fetch({ hs6: hs, reporters: ["TR"], partners: "all", flow: "export", freq: "M", from: `${months[0]}-01-01`, to: `${months.at(-1)}-12-01` }),
+    PROVIDERS.un_comtrade_russia.fetch({ hs6: hs, reporters: MIRROR_PARTNERS, partners: ["RU", "WORLD"], flow: "export", freq: "A", from: `${last - YEARS + 1}-01-01`, to: `${last}-01-01` }),
   ]);
   for (const x of [turkiye, monthly, partners]) if (x.status === "rejected") {
     if (!(x.reason instanceof SourceError)) throw x.reason;

@@ -1,4 +1,5 @@
 // Kanıt kuralları. Hepsi sayfanın kendi metnine bakar; yapay zekânın yorumu etiketi değiştiremez.
+import type { BusinessType } from "../buyers";
 import { linkKind } from "../badges";
 import type { Contact, Hook, HookKind, Label } from "./events";
 import type { Page } from "./siteReader";
@@ -89,7 +90,35 @@ export function plainQuote(quote: string, most: number, terms: string[] = []): s
 // Satıcının kendi sitesinde üretici olduğunu söyleyen cümle; yoksa taslakta yalnızca "ihracatçı" yazılır.
 const MAKER = /üretiyoruz|üreticisi(yiz)?|üretimimiz|üretim tesis|yetiştiriciliği|yetiştiriyoruz|kendi üretim|\bwe (produce|manufacture|grow|farm)\b|\bour (own )?(production|factory|factories|farms|hatcher)|\b(producer|manufacturer) of\b/iu;
 export const findMaker = (text: string): string | null => sentencesOf(text).find((l) => l.length <= LONGEST && l.length >= 12 && MAKER.test(l)) ?? null;
-export const findRole = (text: string): string | null => { for (const r of ROLES) { const m = wordOf(r).exec(same(text)); if (m) return text.slice(m.index, m.index + m[0].length); } return null; };
+// "Müşterilerimiz ithalatçılar" cümlesi firmanın kendisini anlatmaz, bu yüzden sayılmaz.
+const ABOUT_CUSTOMERS = /(?<!\p{L})(?:(?:customers?|clients?|buyers|kunden|klanten|müşteri\p{L}*)(?!\p{L})[^.\n]{0,40}|(?:for|to|für|voor)(?!\p{L})[^.\n]{0,15})$/iu;
+export const findRole = (text: string): string | null => {
+  for (const r of ROLES) for (const m of same(text).matchAll(wordOf(r)))
+    if (!ABOUT_CUSTOMERS.test(text.slice(Math.max(0, m.index - 60), m.index))) return text.slice(m.index, m.index + m[0].length);
+  return null;
+};
+// Firmanın türü, yalnızca firmanın kendi sayfasında kendisi için "biz" diyerek yazdığı cümleden okunur. Bulunamazsa "Unknown" kalır:
+// ürünü satması, sayfada "importer" kelimesinin geçmesi veya genel bir pazar cümlesi yetmez.
+const WE = "(?:we are|we're|wir sind|wij zijn|nous sommes|siamo|somos)";
+const weAre = (nouns: string) => new RegExp(`(?<!\\p{L})${WE} ((?:(?!\\b(?:for|to|by|with|from|für|voor|pour|per|para|von)\\b)[^.;:!?]){0,80}?)(?<!\\p{L})(?:${nouns})(?!\\p{L})`, "iu");
+const TYPES: [Exclude<BusinessType, "Unknown">, RegExp[]][] = [
+  ["Importer", [weAre("importers?|importeure?|importateurs?|importatori|importadores"), /\b(we (?:also |directly )?import|directly importing|wir importieren|nous importons|importiamo|importamos)\b/iu, /ithal (ediyoruz|etmekteyiz)|ithalatçıyız/iu]],
+  ["Producer", [weAre("producers?|growers?|(?:fish )?farmers?|beekeepers?|produzenten?|erzeuger"), /\bwe (produce|farm|grow|breed)\b|\bour own (production|farms?|hatcher(y|ies)|nurseries)\b|\bwir (produzieren|züchten)\b/iu]],
+  ["Processor", [weAre("processors?|packers?|verarbeiter"), /\bwe (process|pack|fillet|smoke|bottle)\b|\bour own processing\b|\bwir verarbeiten\b/iu]],
+  ["Wholesaler", [weAre("wholesalers?|(?:fish |seafood |food )?wholesale (?:company|business|supplier)|großhändler|großhandel|grossistes?|grossisti|mayoristas?|groothandel")]],
+  ["Distributor", [weAre("distributors?|distributeurs?|distributori|distribuidores"), /\bwe distribute\b/iu]],
+  ["Seafood trader", [weAre("(?:fish|seafood) (?:traders?|trading company|merchants?)|fishmongers?|fischhändler")]],
+  ["Retailer", [weAre("retailers?|online shop|einzelhändler")]],
+];
+const NOT = /(?<!\p{L})(not|never|no longer|nicht|kein\p{L}*|niet|geen|değil\p{L}*)(?!\p{L})|n't\b/iu;
+export function findBusinessType(text: string): { type: BusinessType; quote: string } | null {
+  const lines = sentencesOf(text).filter((l) => l.length <= LONGEST && !l.endsWith("?") && !NOT.test(l));
+  for (const [type, finds] of TYPES) {
+    const quote = lines.find((l) => finds.some((f) => f.test(l)));
+    if (quote) return { type, quote };
+  }
+  return null;
+}
 // Kendi üretimi Türkiye'de olan firma alıcıdan çok rakip veya ortak olabilir. Ürünün menşeinin Türkiye olması buna girmez;
 // bu yüzden "bizim" veya "kendi" anlamında bir kelime aranır.
 export const producesInTurkiye = (text: string): boolean =>
