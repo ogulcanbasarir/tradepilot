@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { acceptFound, analyseSite, chooseMarkets, companyOf, matchHs, chooseProvider, research, seasonOf, withoutContacts, type Deps } from "../lib/ai/agent";
+import { acceptFound, analyseSite, availableProviders, chooseMarkets, companyOf, matchHs, chooseProvider, research, seasonOf, withoutContacts, type Deps } from "../lib/ai/agent";
 import { askClaude, claude } from "../lib/ai/claude";
 import { languageOf, mainOf, marketSentence, problemsOf, templateDraft, WORDS, wordsIn, type DraftFacts } from "../lib/ai/drafts";
 import { mailtoOf } from "../lib/ai/mail";
@@ -503,3 +503,81 @@ test("büyük harfli Türkçe metinde de ürün bulunur", async () => {
   assert.deepEqual((await matchHs("AKDENİZ ÇİPURASI\nSOMON ALABALIK", "", noProducts)).map((o) => o.hs).sort(), ["030211", "030285"]);
   assert.equal(findQuote("AKDENİZ ÇİPURASI", TERMS["030285"]), "AKDENİZ ÇİPURASI");
 });
+
+// ---------- Yetenek bazlı sağlayıcı seçimi ----------
+test("sağlayıcı görevin yeteneğine göre seçilir: canlı arama Gemini'ye hiç verilmez", async () => {
+  const picks = () => [availableProviders().map((p) => p.id), chooseProvider(["siteAnalysis", "analysis"])?.id, chooseProvider(["drafting"])?.id, chooseProvider(["webResearch"])?.id];
+  assert.equal(gemini.can.webResearch, false);
+  await withEnv({ GEMINI_API_KEY: "a" }, () => assert.deepEqual(picks(), [["gemini"], "gemini", "gemini", undefined]));
+  await withEnv({ ANTHROPIC_API_KEY: "b" }, () => assert.deepEqual(picks(), [["claude"], "claude", "claude", "claude"]));
+  await withEnv({ GEMINI_API_KEY: "a", ANTHROPIC_API_KEY: "b" }, () => assert.deepEqual(picks(), [["gemini", "claude"], "gemini", "gemini", "claude"]));
+  await withEnv({}, () => assert.deepEqual(picks(), [[], undefined, undefined, undefined]));
+});
+
+type Fail = { gemini?: AiError; search?: AiError; claudeText?: AiError };
+const pair = (fail: Fail = {}) => {
+  const asked: string[] = [];
+  const g: Provider = { ...gemini, ask: async (q) => { asked.push(q.searches ? "gemini:arama" : "gemini:metin"); if (fail.gemini) throw fail.gemini; return goodDraft(q); } };
+  const c: Provider = { ...claude, ask: async (q) => {
+    asked.push(q.searches ? "claude:arama" : "claude:metin");
+    if (!q.searches) { if (fail.claudeText) throw fail.claudeText; return goodDraft(q); }
+    if (fail.search) throw fail.search;
+    return { data: { terms: [], companies: [{ name: "Deutsche See Nord", country: "DE", url: "https://deutschesee-nord.de/fisch" }] }, found: ["https://deutschesee-nord.de/fisch"], queries: ["Wolfsbarsch Importeur"] };
+  } };
+  return { asked, ai: [g, c] as Provider[] };
+};
+const run = async (ai: Deps["ai"]) => collect((emit) => research({ hs: "030284", company: "Ege", lang: "tr" }, deps({ ai }), emit));
+const modes = (l: AgentEvent[]) => l.filter((e) => e.type === "mode");
+const codes = (l: AgentEvent[]) => l.flatMap((e) => (e.type === "log" ? [e.code] : []));
+
+test("ikisi birden: aramayı Claude, taslağı Gemini yapar; pilot ile canlı firma ayrılır", async () => {
+  const { asked, ai } = pair(), list = await run(ai);
+  assert.deepEqual(asked, ["claude:arama", "gemini:metin"]);
+  assert.deepEqual(modes(list), [{ type: "mode", mode: "ai", provider: "gemini", search: "claude" }]);
+  const { buyers } = last(list, "buyers");
+  assert.deepEqual(buyers.filter((b) => b.from === "search").map((b) => b.name), ["Deutsche See Nord"]);
+  assert.ok(buyers.some((b) => b.from === "pilot"));
+  assert.equal(codes(list).includes("searchOff"), false);
+  assert.equal(last(list, "drafts").drafts[0].by, "gemini");
+  const { firms } = buildReport({ lang: "tr", today: new Date(), company: null, site: null, hs: "030284", product: "x", provider: "gemini", picks: [], season: null, buyers, drafts: [] });
+  assert.ok(firms.every((f, i) => f.country.includes(buyers[i].from === "pilot" ? "pilot kayıt" : "canlı araştırma")));
+});
+
+test("yalnızca Gemini aramayı denemez ve bunu yazar, yalnızca Claude her işi yapar", async () => {
+  const one = pair(), g = await run(one.ai[0]);
+  assert.deepEqual([one.asked, codes(g).includes("searchOff"), last(g, "buyers").buyers.every((b) => b.from === "pilot")], [["gemini:metin"], true, true]);
+  const two = pair(), c = await run([two.ai[1]]);
+  assert.deepEqual([two.asked, modes(c)], [["claude:arama", "claude:metin"], [{ type: "mode", mode: "ai", provider: "claude" }]]);
+  assert.deepEqual(modes(await run([])), [{ type: "mode", mode: "demo", reason: "noKey" }]);
+});
+
+test("arama hatası sessiz kalmaz: pilot listeye düşüldüğü yazılır, metin işleri sürer", async () => {
+  for (const kind of ["busy", "failed", "keyRefused"] as const) {
+    const { asked, ai } = pair({ search: new AiError(kind, "x") }), list = await run(ai);
+    assert.deepEqual([asked, codes(list).includes("searchFailed")], [["claude:arama", "gemini:metin"], true], kind);
+    assert.ok(last(list, "buyers").buyers.every((b) => b.from === "pilot"));
+    assert.equal(last(list, "drafts").drafts[0].by, "gemini");
+    const end = modes(list).at(-1);
+    assert.deepEqual(end, { type: "mode", mode: "ai", provider: "gemini", ...(kind !== "keyRefused" && { search: "claude" }) });
+  }
+});
+
+test("Gemini yoğunsa ücretli sağlayıcıya geçilmez, anahtarı reddedilirse yok sayılıp Claude kullanılır", async () => {
+  const busy = pair({ gemini: new AiError("busy", "HTTP 429", 429) }), a = await run(busy.ai);
+  assert.deepEqual(busy.asked, ["claude:arama", "gemini:metin"]);
+  assert.deepEqual([modes(a).at(-1), last(a, "drafts").drafts[0].by], [{ type: "mode", mode: "demo", reason: "busy", status: 429 }, "template"]);
+  const refused = pair({ gemini: new AiError("keyRefused", "HTTP 403", 403) }), b = await run(refused.ai);
+  assert.deepEqual(refused.asked, ["claude:arama", "gemini:metin", "claude:metin"]);
+  assert.deepEqual([modes(b).at(-1), last(b, "drafts").drafts[0].by], [{ type: "mode", mode: "ai", provider: "claude" }, "claude"]);
+  const both = pair({ gemini: new AiError("keyRefused", "x"), search: new AiError("keyRefused", "x") }), c = await run(both.ai);
+  assert.deepEqual([modes(c).at(-1), last(c, "drafts").drafts[0].by], [{ type: "mode", mode: "demo", reason: "keyRefused" }, "template"]);
+});
+
+test("Claude araması HTTP 200 içinde hata dönerse 'sonuç yok' sanılmaz", () => withEnv({ ANTHROPIC_API_KEY: "x" }, async () => {
+  const answer = (...content: unknown[]) => { globalThis.fetch = (async () => Response.json({ stop_reason: "end_turn", content: [...content.map((c) => ({ type: "web_search_tool_result", content: c })), { type: "text", text: "{}" }] })) as never; return askClaude({ system: "", user: "", schema: {}, searches: 2 }); };
+  const error = (error_code: string) => ({ type: "web_search_tool_result_error", error_code });
+  await assert.rejects(answer(error("unavailable")), (e: AiError) => e.kind === "failed");
+  await assert.rejects(answer(error("too_many_requests")), (e: AiError) => e.kind === "busy");
+  assert.deepEqual((await answer([])).found, []); // gerçekten sonuç yok
+  assert.deepEqual((await answer([{ url: "https://a.de/" }], error("max_uses_exceeded"))).found, ["https://a.de/"]); // bulunanlar atılmaz
+}));

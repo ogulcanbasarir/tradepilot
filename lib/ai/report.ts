@@ -1,4 +1,5 @@
 // PDF raporunun verisi. Ekranda ne varsa onu düzenler; yeni rakam veya yorum eklemez. Bilinmeyen değer "-" veya "Doğrulanmadı" kalır.
+import { CHECKED } from "../buyers";
 import { countryName } from "../countries";
 import { CENSUS_NOTICE, formatters, TEXT, type Lang } from "../i18n";
 import type { Currency } from "../types";
@@ -42,7 +43,7 @@ export function buildReport(x: ReportInput): Report {
     }),
     season: x.season && a.season(x.season.months.map((m) => f.monthName(m, "long")).join(", "), `${x.season.years[0]}–${x.season.years.at(-1)}`),
     firms: x.buyers.map((b) => ({
-      name: b.name, country: countryName(b.country, x.lang) + (b.countryKnown ? "" : ` (${a.countryGuess})`), label: b.label, labelName: a.label[b.label].name,
+      name: b.name, country: countryName(b.country, x.lang) + (b.countryKnown ? "" : ` (${a.countryGuess})`) + ` · ${b.from === "pilot" ? a.pilot(f.date(CHECKED)) : a.live}`, label: b.label, labelName: a.label[b.label].name,
       quote: b.quote, fallback: b.opened ? a.noQuote : a.notOpened, source: b.source, caution: b.producesInTurkiye ? a.rival : null,
       contact: [...(b.contact?.emails ?? []), ...(b.contact?.phones ?? [])].join(", ") || a.unverified, form: b.contact?.form ?? null,
       person: a.unverified, // kişi adı toplanmaz

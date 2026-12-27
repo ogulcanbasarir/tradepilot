@@ -56,4 +56,4 @@ export async function askGemini({ system, user, schema, searches = 0, signal }: 
   const answer = (first.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");
   try { return { data: JSON.parse(answer), found: [], queries: [] }; } catch { throw new AiError("failed", "cevap JSON değil"); }
 }
-export const gemini: Provider = { id: "gemini", canSearch: false, ask: askGemini };
+export const gemini: Provider = { id: "gemini", can: { siteAnalysis: true, analysis: true, drafting: true, webResearch: false }, ask: askGemini };

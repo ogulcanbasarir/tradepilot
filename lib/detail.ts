@@ -1,5 +1,5 @@
 // Yıllık kayıtlardan tek ülkenin ekranını kurar. ABD (Census) ve UN Comtrade ülkeleri kullanır.
-import { averagePrice, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf } from "./calc";
+import { averageOfRows, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf } from "./calc";
 import type { TradeRecord } from "./providers/types";
 import type { Detail, Supplier, Warning } from "./types";
 
@@ -35,12 +35,11 @@ export function buildDetail(main: TradeRecord[], kgOf: (r: TradeRecord | undefin
 
   const averageOf = (y: number) => {
     const rows = main.filter((r) => yearOf(r) === y);
-    const kg = rows.reduce((sum, r) => sum + (kgOf(r) ?? 0), 0);
-    return { kg, ...averagePrice(totals.get(y) ?? null, kg, rows.map((r) => ({ value: r.value!, tonnes: tonnesOf(r.value!, kgOf(r)) }))) };
+    return averageOfRows(totals.get(y) ?? null, rows.map((r) => ({ value: r.value!, tonnes: tonnesOf(r.value!, kgOf(r)) })));
   };
   const series = shown.map((y) => {
-    const { price, kg } = averageOf(y);
-    return { year: y, total: totals.get(y) ?? null, tonnes: price === null ? null : kg / 1000, price, fromTR: valueOf("TR", y) };
+    const { price, tonnes, partial } = averageOf(y);
+    return { year: y, total: totals.get(y) ?? null, tonnes, price, fromTR: valueOf("TR", y), ...(partial && { tonnesPartial: true as const }) };
   });
   const average = averageOf(year);
   return {

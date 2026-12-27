@@ -3,6 +3,7 @@
 // AB ve Birleşik Krallık'ın karşılaştırma tablosuna satır olarak girmez.
 import { shareOf } from "./calc";
 import { getUsDetail } from "./census";
+import { completenessOf } from "./completeness";
 import { getComtradeDetail } from "./comtrade";
 import { COMTRADE } from "./countries";
 import { getEurostatDetail, getEurostatMarkets, getEurostatSources } from "./eurostat";
@@ -19,6 +20,7 @@ export function combine(hs: string, country: string, mode: Mode, detail: Detail,
   const year = side?.markets?.year ?? side?.sources?.year ?? null;
   if (detail.year !== null && year !== null && detail.year < year && !warnings.some((w) => w.type === "oldRecord")) warnings.push({ type: "staleYear", year: detail.year, latest: year });
   if (side?.markets?.withoutData.length) warnings.push({ type: "importersIncomplete", codes: side.markets.withoutData });
+  if (side?.sources?.incomplete) warnings.push({ type: "totalPartial" });
   if (side && detail.source === "hmrc" && !descriptionsAgree(side.description, detail.description)) warnings.push({ type: "descriptionMismatch" });
 
   // Eurostat cevap vermezse Birleşik Krallık satırı tek başına da gösterilir.
@@ -74,5 +76,6 @@ export async function getMarket(hs: string, country: string, mode: Mode): Promis
   }
   const ukDetail = isUk ? detail.value : uk.status === "fulfilled" ? uk.value : null;
   const market = combine(hs, country, mode, detail.value, side.status === "fulfilled" ? side.value : null, ukDetail, missing);
-  return mode === "sell" ? { ...market, exports: turkiye.status === "fulfilled" ? turkiye.value : null } : market;
+  const page: Market = mode === "sell" ? { ...market, exports: turkiye.status === "fulfilled" ? turkiye.value : null } : market;
+  return { ...page, completeness: completenessOf(page) };
 }

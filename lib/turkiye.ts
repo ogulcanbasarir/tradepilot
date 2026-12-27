@@ -1,6 +1,7 @@
 // Satış modundaki "Türkiye bu ürünü hangi ülkelere satıyor?" tablosu. Yalnızca sunucuda çalışır.
 // Rakamlar Türkiye'nin bildirdiği FOB ihracattır. Hedef ülkenin CIF ithalatıyla toplanmaz, aynı sütuna konmaz.
 import { growth, isProvisional, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
+import { complete, partial, unavailable } from "./completeness";
 import { turkiyeProvider } from "./providers/eurostatTurkiye";
 import type { ProviderResult } from "./providers/types";
 import { SourceError, type ExportRow, type TurkiyeExports } from "./types";
@@ -13,7 +14,7 @@ export function buildExports({ records, sourceUpdatedAt, fetchedAt }: ProviderRe
   const known = records.filter((r) => r.value !== null);
   const year = known.length ? Math.max(...known.map((r) => yearOf(r.period.start))) : null;
   const base = { updated: sourceUpdatedAt, fetched: fetchedAt };
-  if (year === null) return { ...base, year, total: null, provisional: false, rows: [] };
+  if (year === null) return { ...base, year, total: null, provisional: false, rows: [], completeness: unavailable("noRecord") };
 
   const cells = new Map(records.map((r) => [`${r.partner}-${yearOf(r.period.start)}`, r]));
   const valueOf = (code: string, y: number) => cells.get(`${code}-${y}`)?.value ?? null;
@@ -27,7 +28,8 @@ export function buildExports({ records, sourceUpdatedAt, fetchedAt }: ProviderRe
     price: pricePerKg(r.value, r.netWeightKg), share: shareOf(r.value, total), change: growth(r.value, valueOf(r.partner, year - 1)),
     annual: trendOf(span.map((y) => ({ year: y, value: valueOf(r.partner, y) })))?.annual ?? null,
   })).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
-  return { ...base, year, total, provisional: isProvisional(year, today), rows };
+  const hidden = rows.filter((r) => r.value === null).map((r) => r.code);
+  return { ...base, completeness: hidden.length ? partial("partnerValueMissing", hidden) : complete, year, total, provisional: isProvisional(year, today), rows };
 }
 
 export async function getTurkiyeExports(hs: string, wait = LONGEST_WAIT): Promise<TurkiyeExports> {

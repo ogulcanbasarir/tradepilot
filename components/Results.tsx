@@ -67,7 +67,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const exportTable = exports && (exports.year !== null && exports.rows.length > 0 ? (
     <DataTable<ExportRow>
         t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!} badge={badge("provider", "eurostat")}
-        notes={[un ? t.unExportsNote(here) : t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
+        notes={[un ? t.unExportsNote(here) : t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : []), ...(exports.completeness?.status === "partial" ? [t.exportsPartial((exports.completeness.codes ?? []).map(name).join(", "))] : [])]}
         columns={[
           country(),
           { name: t.fobValue, sort: (r) => r.value, text: (r) => (r.value === null ? "-" : f.million(r.value)) },
@@ -151,6 +151,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       case "oldRecord": return t.oldRecord(w.year);
       case "unspecified": return t.unspecified(f.pct(w.percent));
       case "importersIncomplete": return t.importersIncomplete(w.codes.map(name).join(", "), markets?.year ?? year);
+      case "totalPartial": return t.totalPartial;
       case "descriptionMismatch": return t.descriptionMismatch;
     }
   };

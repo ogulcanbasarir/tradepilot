@@ -6,6 +6,13 @@ export const byOrigin = (source: SourceId): boolean => source === "census" || so
 export type SideSource = SourceId | "turkiye"; // turkiye: Türkiye'nin kendi ihracatı (Eurostat DS-059341)
 export type Mode = "sell" | "buy";
 
+// Toplamın durumu. partial: bir parçası kaynakta yok, rakam olduğundan küçük olabilir. unavailable: hesaplanamadı veya kaynak cevap vermedi.
+export type Completeness = {
+  status: "complete" | "partial" | "unavailable";
+  reason: "reportersMissing" | "flowMissing" | "partnerValueMissing" | "quantityMissing" | "noRecord" | "sourceFailed" | null;
+  codes?: string[]; // eksik ülkeler, bölümler veya aylar
+};
+
 export type Supplier = {
   code: string;
   value: number; // ülkenin kendi para birimi: euro, sterlin veya dolar
@@ -23,6 +30,7 @@ export type YearPoint = {
   tonnes: number | null; // miktarı bilinmeyen pay yüksekse null
   price: number | null; // o yılın ortalama kilo fiyatı
   fromTR: number | null;
+  tonnesPartial?: true; // bazı ülkelerin miktarı bilinmiyor, toplam miktar olduğundan küçük olabilir
 };
 
 // Satış modu: aynı ürünün bütün pazarları ve Türkiye'nin oradaki yeri
@@ -47,7 +55,7 @@ export type SourceRow = {
   price: number | null;
   shareHere: number | null; // seçilen ülkenin ithalatındaki payı; kayıt yoksa null
 };
-export type Sources = { year: number | null; total: number | null; price: number | null; rows: SourceRow[] };
+export type Sources = { year: number | null; total: number | null; price: number | null; rows: SourceRow[]; incomplete?: string[] }; // incomplete: toplamda eksik kalan bölümler (AB içi, AB dışı)
 
 // Satış modu: Türkiye'nin kendi bildirdiği ihracat (FOB, euro). İthalat rakamlarıyla toplanmaz.
 export type ExportRow = {
@@ -59,7 +67,7 @@ export type ExportRow = {
   change: number | null;
   annual: number | null;
 };
-export type TurkiyeExports = { year: number | null; total: number | null; provisional: boolean; rows: ExportRow[]; updated: string | null; fetched: string };
+export type TurkiyeExports = { year: number | null; total: number | null; provisional: boolean; rows: ExportRow[]; updated: string | null; fetched: string; completeness?: Completeness };
 
 // Aylık kart. values ve prices her zaman 12 aydır; kaydı olmayan ay null kalır, sıfır yazılmaz.
 export type MonthlySource = "turkiye" | "census";
@@ -67,8 +75,9 @@ export type Monthly = {
   source: MonthlySource;
   currency: Currency;
   valuation: "FOB" | "CIF";
-  years: { year: number; values: (number | null)[]; prices: (number | null)[]; provisional: boolean }[];
+  years: { year: number; values: (number | null)[]; prices: (number | null)[]; provisional: boolean; incomplete?: number[] }[]; // incomplete: bazı ülkelerin değeri eksik olan aylar
   latest: { year: number; month: number } | null; // kaydı olan son ay
+  completeness?: Completeness;
   partial: boolean; // son yılın kalan ayları henüz yayımlanmamış olabilir
   updated: string | null;
   fetched: string;
@@ -82,7 +91,7 @@ export type MirrorPartner = {
 };
 export type Mirror = {
   hs: string;
-  turkiye: { status: "failed" } | { status: "ok"; year: number | null; value: number | null; tonnes: number | null; price: number | null; share: number | null; change: number | null; annual: number | null; provisional: boolean; updated: string | null; fetched: string };
+  turkiye: { status: "failed" } | { status: "ok"; year: number | null; value: number | null; tonnes: number | null; price: number | null; share: number | null; change: number | null; annual: number | null; provisional: boolean; updated: string | null; fetched: string; completeness?: Completeness };
   monthly: Monthly | null; // yalnızca Türkiye'den Rusya'ya
   partners: { status: "noKey" | "busy" | "failed" } | { status: "ok"; fetched: string; rows: MirrorPartner[] };
 };
@@ -101,6 +110,7 @@ export type Warning =
   | { type: "oldRecord"; year: number } // ülke bu ürünü yıllardır bildirmemiş
   | { type: "unspecified"; percent: number } // ülkesi belirtilmeyen ticaretin payı
   | { type: "importersIncomplete"; codes: string[] } // o yıl kaydı olmayan ülkeler
+  | { type: "totalPartial" } // AB toplamının bir bölümü kaynakta yok, paylar hesaplanmadı
   | { type: "descriptionMismatch" }; // iki kaynağın ürün tanımı uyuşmuyor
 
 // Aynı ithalatın farklı ölçüleri (yalnızca ABD). Yan yana gösterilir, toplanmaz.
@@ -134,6 +144,7 @@ export type Market = Detail & {
   country: string;
   markets: Markets | null; // yalnızca satış modunda istenir
   sources: Sources | null; // yalnızca alım modunda istenir
+  completeness?: { quantity: Completeness; markets?: Completeness; sources?: Completeness; exports?: Completeness };
   tariff: Tariff;
   missing: SideSource[]; // şu an ulaşılamayan yan kaynaklar
   exports?: TurkiyeExports | null; // yalnızca satış modunda; null: kaynak cevap vermedi

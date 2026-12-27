@@ -80,7 +80,8 @@ export async function query(params: [string, string][], asked: Record<string, st
   return { data: parseJsonStat(body, { flow: ["1"], ...asked }), fetched };
 }
 
-const yearsOf = (data: JsonStat) => Object.keys(data.dimension.time.index).map(Number).sort((a, b) => a - b);
+// İçinde bulunulan yılın toplamı eksik olabilir, yalnızca bitmiş yıllar kullanılır.
+const yearsOf = (data: JsonStat, today: Date) => Object.keys(data.dimension.time.index).map(Number).filter((y) => y < today.getFullYear()).sort((a, b) => a - b);
 
 export function buildDetail(data: JsonStat, hs: string, fetched: string, today: Date): Detail {
   const value = (partner: string, y: number) => read(data, { partner, time: String(y), indicators: VALUE });
@@ -90,7 +91,7 @@ export function buildDetail(data: JsonStat, hs: string, fetched: string, today: 
     source: "eurostat", currency: "€", description: data.dimension.product.label[hs] ?? "",
     updated: data.updated, latestMonth: null, fetched,
   } as const;
-  const years = yearsOf(data);
+  const years = yearsOf(data, today);
   const year = [...years].reverse().find((y) => value("WORLD", y) !== null) ?? null;
   if (year === null) return { ...base, year, value: null, change: null, price: null, series: [], suppliers: [], warnings: [] };
 
@@ -137,10 +138,10 @@ const SINCE = (): [string, string] => ["sinceTimePeriod", String(new Date().getF
 const BOTH: [string, string][] = [["indicators", VALUE], ["indicators", QUANTITY]];
 type Side<T> = T & { description: string };
 
-export function buildMarkets(data: JsonStat, hs: string): Side<Markets> {
+export function buildMarkets(data: JsonStat, hs: string, today = new Date()): Side<Markets> {
   const value = (reporter: string, partner: string, y: number) => read(data, { reporter, partner, time: String(y), indicators: VALUE });
   const kg = (reporter: string, partner: string, y: number) => hundredKgToKg(read(data, { reporter, partner, time: String(y), indicators: QUANTITY }));
-  const years = yearsOf(data);
+  const years = yearsOf(data, today);
   const description = data.dimension.product.label[hs] ?? "";
   const year = pickYear(years, (y) => EU.filter((c) => value(c, "WORLD", y) !== null).length);
   if (year === null) return { year, total: null, rows: [], withoutData: [], description };
@@ -178,14 +179,17 @@ export function buildSources(data: JsonStat, hs: string, today: Date): Side<Sour
     return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
   };
   const description = data.dimension.product.label[hs] ?? "";
-  // İçinde bulunulan yılın toplamı eksik olabilir, yalnızca bitmiş yıllar kullanılır.
-  const year = yearsOf(data).reverse().find((y) => y < today.getFullYear() && totalOf(y) !== null) ?? null;
+  const year = yearsOf(data, today).reverse().find((y) => totalOf(y) !== null) ?? null;
   if (year === null) return { year, total: null, price: null, rows: [], description };
 
   const total = totalOf(year);
+  // Toplamı gelmeyen bölüm başka bir yılda varsa veya o bölümün ülkelerinde değer varsa, eksik olduğu kesindir. Payda bilinmediği için pay ve ortalama fiyat verilmez.
+  // Hiçbir izi yoksa ürün o yoldan alınmamış demektir, kalan bölüm toplamın kendisidir.
+  const incomplete = PARTS.filter((p, i) => value(p, year) === null && (yearsOf(data, today).some((y) => (value(p, y) ?? 0) > 0)
+    || Object.keys(data.dimension.partner.index).some((c) => isCountry(c) && EU.includes(c) === (i === 0) && (value(c, year) ?? 0) > 0)));
   const rows = Object.keys(data.dimension.partner.index).filter(isCountry).flatMap((code): SourceRow[] => {
     const now = value(code, year);
-    return now === null ? [] : [{ code, value: now, share: shareOf(now, total), change: growth(now, value(code, year - 1)), price: pricePerKg(now, kg(code, year)), shareHere: null }];
+    return now === null ? [] : [{ code, value: now, share: incomplete.length ? null : shareOf(now, total), change: growth(now, value(code, year - 1)), price: pricePerKg(now, kg(code, year)), shareHere: null }];
   }).sort((a, b) => b.value - a.value);
   // Ülkesi belirtilmeyen satırlar listede yoktur ama ortalama fiyatın denetimine girer.
   const known = Object.keys(data.dimension.partner.index).filter((code) => code.length === 2).flatMap((code) => {
@@ -195,7 +199,7 @@ export function buildSources(data: JsonStat, hs: string, today: Date): Side<Sour
   // Değeri olan bir bölümün miktarı bilinmiyorsa toplam miktar da bilinmez, ortalama fiyat hesaplanmaz.
   const kgs = PARTS.filter((p) => value(p, year) !== null).map((p) => kg(p, year));
   const allKg = kgs.reduce<number | null>((sum, q) => (sum === null || q === null ? null : sum + q), 0);
-  return { year, total, price: averagePrice(total, allKg, known).price, rows, description };
+  return { year, total, price: incomplete.length ? null : averagePrice(total, allKg, known).price, rows, ...(incomplete.length && { incomplete }), description };
 }
 
 // Alım: AB'nin tamamı bu ürünü hangi ülkelerden alıyor?

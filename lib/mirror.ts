@@ -17,7 +17,7 @@ const LONGEST_WAIT = 25_000;
 export function turkiyeToRussia(e: TurkiyeExports): Mirror["turkiye"] {
   const row = e.rows.find((r) => r.code === "RU");
   return {
-    status: "ok", year: e.year, provisional: e.provisional, updated: e.updated, fetched: e.fetched,
+    status: "ok", year: e.year, provisional: e.provisional, updated: e.updated, fetched: e.fetched, completeness: e.completeness, // pay, Türkiye'nin toplamına bölündüğü için onun durumunu taşır
     value: row?.value ?? null, tonnes: row?.tonnes ?? null, price: row?.price ?? null, share: row?.share ?? null, change: row?.change ?? null, annual: row?.annual ?? null,
   };
 }

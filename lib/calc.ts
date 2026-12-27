@@ -63,6 +63,15 @@ export function averagePrice(total: number | null, totalKg: number | null, suppl
   return { price: pricePerKg(total, totalKg), warning: null };
 }
 
+// Toplam kilo satırlardan alınıyorsa fiyat yalnızca iki rakamı da bilinen satırlardan çıkar.
+// Kilosu bilinmeyen satırın değeri paya girseydi fiyat olduğundan yüksek görünürdü.
+export function averageOfRows(total: number | null, rows: { value: number; tonnes: number | null }[]): { price: number | null; tonnes: number | null; partial: boolean; warning: Warning | null } {
+  const known = rows.flatMap((r) => (r.tonnes === null ? [] : [{ value: r.value, kg: r.tonnes * 1000 }]));
+  const kg = known.reduce((sum, r) => sum + r.kg, 0), { price, warning } = averagePrice(total, kg, rows);
+  if (price === null) return { price, tonnes: null, partial: false, warning };
+  return { price: pricePerKg(known.length === rows.length ? total : known.reduce((sum, r) => sum + r.value, 0), kg), tonnes: kg / 1000, partial: known.length < rows.length, warning };
+}
+
 // Satırlar kaynağın toplamını tutuyor mu? Ülkesi belirsiz ticaret ne kadar?
 export function checkRows(total: number | null, suppliers: Supplier[]): Warning[] {
   if (!total) return [];

@@ -48,7 +48,7 @@ export type NowCode = "open" | "data" | "read" | "search" | "write";
 export type DemoReason = "noKey" | AiErrorKind;
 
 export type AgentEvent =
-  | { type: "mode"; mode: "ai"; provider: ProviderId }
+  | { type: "mode"; mode: "ai"; provider: ProviderId; search?: ProviderId } // search: canlı aramayı başka bir sağlayıcı yapıyorsa
   | { type: "mode"; mode: "demo"; reason: DemoReason; status?: number }
   | { type: "step"; step: Step; status: "active" | "done" | "empty" }
   | { type: "now"; step: Step; code: NowCode; name: string; country?: string }

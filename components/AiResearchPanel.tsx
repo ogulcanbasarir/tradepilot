@@ -17,7 +17,7 @@ type Status = "wait" | "active" | "done" | "empty";
 type Log = { step: Step; code: LogCode; name?: string; n?: number };
 type State = {
   phase: "idle" | "reading" | "confirm" | "running" | "done";
-  mode: "ai" | "demo" | null; reason: DemoReason | null; status: number | null; provider: ProviderId | null;
+  mode: "ai" | "demo" | null; reason: DemoReason | null; status: number | null; provider: ProviderId | null; search: ProviderId | null;
   now: { step: Step; code: NowCode; name: string; country?: string } | null;
   steps: Record<Step, Status>; logs: Log[];
   profile: Profile | null; options: HsOption[]; needText: string | null;
@@ -25,11 +25,11 @@ type State = {
   error: string | null;
 };
 const WAITING = Object.fromEntries(STEPS.map((s) => [s, "wait"])) as Record<Step, Status>;
-const EMPTY: State = { phase: "idle", mode: null, reason: null, status: null, provider: null, now: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
+const EMPTY: State = { phase: "idle", mode: null, reason: null, status: null, provider: null, search: null, now: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
 
 function apply(s: State, e: AgentEvent): State {
   switch (e.type) {
-    case "mode": return e.mode === "ai" ? { ...s, mode: "ai", provider: e.provider, reason: null, status: null } : { ...s, mode: "demo", provider: null, reason: e.reason, status: e.status ?? null };
+    case "mode": return e.mode === "ai" ? { ...s, mode: "ai", provider: e.provider, search: e.search ?? null, reason: null, status: null } : { ...s, mode: "demo", provider: null, search: null, reason: e.reason, status: e.status ?? null };
     case "step": return { ...s, steps: { ...s.steps, [e.step]: e.status } };
     case "now": return { ...s, now: e };
     case "log": return { ...s, logs: [...s.logs, e] };
@@ -201,8 +201,8 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
       <div className="found" aria-busy={busy}>
         <p className="sr-only" role="status">{busy ? a.steps[STEPS.find((k) => s.steps[k] === "active") ?? 1].name : s.phase === "done" ? a.finished : ""}</p>
         {s.phase === "idle" && !s.error && <section className="card"><h2>{a.introTitle}</h2><p>{a.intro}</p><ul className="rules">{a.introRules.map((r) => <li key={r}>{r}</li>)}</ul></section>}
-        {s.provider && <section className="card" role="note"><h2>{a.aiTitle(PROVIDER_NAME[s.provider])}</h2><p>{a.ai[s.provider]}</p></section>}
-        {s.mode === "demo" && <section className="card preview" role="note"><h2>{a.demoTitle[s.reason ?? "noKey"]}</h2><p>{a.demo}{s.status !== null && ` (HTTP ${s.status})`}</p></section>}
+        {s.provider && <section className="card" role="note"><h2>{a.aiTitle([s.provider, ...(s.search ? [s.search] : [])].map((p) => PROVIDER_NAME[p]).join(" + "))}</h2><p>{s.search ? a.aiSearch(PROVIDER_NAME[s.provider], PROVIDER_NAME[s.search]) : a.ai[s.provider]}</p></section>}
+        {s.mode === "demo" && <section className="card preview" role="note"><h2>{a.demoTitle[s.reason ?? "noKey"]}</h2><p>{s.buyers?.some((b) => b.from === "search") ? a.demoAfterSearch : a.demo}{s.status !== null && ` (HTTP ${s.status})`}</p></section>}
         {s.error && <section className="card message" role="alert"><p>{a.errors[s.error] ?? a.errors.app}</p>{s.hs && <button className="btn" onClick={go}>{t.retry}</button>}</section>}
 
         {s.profile && (
@@ -261,7 +261,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
                   <div className="firm-head">
                     <h3>{b.name}</h3>
                     <span className={`badge ${b.label === "verified" ? "good" : b.label === "likely" ? "watch" : "neutral"}`} title={a.label[b.label].about}>{a.label[b.label].name}</span>
-                    <small>{countryName(b.country, lang)}{!b.countryKnown && ` (${a.countryGuess})`}{b.from === "pilot" && ` · ${a.pilot(f.date(CHECKED))}`}</small>
+                    <small>{countryName(b.country, lang)}{!b.countryKnown && ` (${a.countryGuess})`}{` · ${b.from === "pilot" ? a.pilot(f.date(CHECKED)) : a.live}`}</small>
                   </div>
                   {b.quote ? <blockquote lang="">{b.quote}</blockquote> : <p>{s.steps[4] === "wait" || (s.steps[4] === "active" && !b.opened) ? a.checking : b.opened ? a.noQuote : a.notOpened}</p>}
                   {!b.quote && b.note && s.steps[4] !== "wait" && <p>{a.pilotNote} {b.note[lang]}</p>}

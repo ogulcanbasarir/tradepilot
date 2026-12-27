@@ -2,7 +2,7 @@
 // Değer sterlin (CIF), miktar kilogram. Ülke: sevkiyat ülkesi (country of dispatch), menşe değil.
 // Lisans: Open Government Licence v3.0, kaynak gösterilir.
 
-import { averagePrice, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
+import { averageOfRows, checkRows, checkSeries, growth, pricePerKg, shareOf, tonnesOf, trendOf } from "./calc";
 import { getJson, isObject } from "./http";
 import { SourceError, type Detail, type MarketRow, type Supplier, type Warning } from "./types";
 
@@ -95,8 +95,7 @@ export function buildUkDetail(p: Parts): Detail {
   const value = totals.get(year)!;
   const averageOf = (y: number) => {
     const cells = [...countries.values()].flatMap((c) => c.get(y) ?? []);
-    const kg = cells.reduce((sum, c) => sum + (c.kg ?? 0), 0);
-    return { kg, ...averagePrice(totals.get(y) ?? null, kg, cells.map((c) => ({ value: c.value, tonnes: tonnesOf(c.value, c.kg) }))) };
+    return averageOfRows(totals.get(y) ?? null, cells.map((c) => ({ value: c.value, tonnes: tonnesOf(c.value, c.kg) })));
   };
   const suppliers = [...countries].flatMap(([code, years]): Supplier[] => {
     const now = years.get(year);
@@ -108,8 +107,8 @@ export function buildUkDetail(p: Parts): Detail {
     }];
   }).sort((a, b) => b.value - a.value);
   const series = shown.map((y) => {
-    const { price, kg } = averageOf(y);
-    return { year: y, total: totals.get(y) ?? null, tonnes: price === null ? null : kg / 1000, price, fromTR: countries.get("TR")?.get(y)?.value ?? null };
+    const { price, tonnes, partial } = averageOf(y);
+    return { year: y, total: totals.get(y) ?? null, tonnes, price, fromTR: countries.get("TR")?.get(y)?.value ?? null, ...(partial && { tonnesPartial: true as const }) };
   });
 
   const average = averageOf(year);

@@ -15,9 +15,10 @@ test("API çıktısı referansla birebir aynı: DE ve GB, satış ve alım", asy
   for (const country of ["DE", "GB"]) for (const mode of ["sell", "buy"]) {
     network();
     const res = await GET(new Request(`http://localhost/api/market?hs=030284&country=${country}&mode=${mode}`));
-    // Satışa sonradan eklenen "exports" ayrı sınanır (tests/exports.test.ts); geri kalan her şey aynı kalmalıdır.
-    const { exports, ...body } = JSON.parse(await res.text());
+    // Sonradan eklenen "exports" ve "completeness" ayrı sınanır (tests/exports.test.ts, tests/integrity.test.ts); geri kalan her şey aynı kalmalıdır.
+    const { exports, completeness, ...body } = JSON.parse(await res.text());
     assert.equal(exports !== undefined, mode === "sell");
+    assert.equal(completeness.quantity.status, "complete");
     now[`${country}-${mode}`] = { status: res.status, body: JSON.stringify(body) };
   }
   if (process.env.GOLDEN === "yaz") writeFileSync(file, `${JSON.stringify(now, null, 1)}\n`);

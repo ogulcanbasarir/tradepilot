@@ -28,9 +28,10 @@ test("FOB ihracat, CIF ithalat rakamlarına karışmaz", async () => {
   const withExports = await getMarket("030284", "DE", "sell");
   network({ exports: () => json({}, 503) });
   const without = await getMarket("030284", "DE", "sell");
-  const { exports: a, missing: b, ...page } = withExports;
-  const { exports: c, missing: d, ...same } = without;
+  const { exports: a, missing: b, completeness: x, ...page } = withExports;
+  const { exports: c, missing: d, completeness: y, ...same } = without;
   assert.deepEqual(page, same); // ithalat tarafındaki hiçbir rakam değişmez
+  assert.deepEqual([x!.quantity, x!.markets, x!.exports!.status, y!.exports!.status], [y!.quantity, y!.markets, "complete", "unavailable"]);
   assert.ok(a && !c);
   assert.equal(page.value, 21279754);
   assert.deepEqual([b, d], [[], ["turkiye"]]);

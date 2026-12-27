@@ -10,5 +10,8 @@ export type Ask = { system: string; user: string; schema: object; searches?: num
 export type Answer = { data: unknown; found: string[]; queries: string[] };
 export type ProviderId = "gemini" | "claude";
 export const PROVIDER_NAME: Record<ProviderId, string> = { gemini: "Gemini", claude: "Claude" };
-// canSearch: false ise alıcı araması yapılmaz, pilot liste kullanılır.
-export type Provider = { id: ProviderId; canSearch: boolean; ask: (question: Ask) => Promise<Answer> };
+// siteAnalysis: site metnini yorumlama; analysis: ürün ve kod çıkarma; drafting: e-posta taslağı; webResearch: canlı web'de alıcı arama.
+export type Capability = "siteAnalysis" | "analysis" | "drafting" | "webResearch";
+export type Provider = { id: ProviderId; can: Record<Capability, boolean>; ask: (question: Ask) => Promise<Answer> };
+// Görev için gereken bütün yetenekleri olan ilk sağlayıcı. Sıra önceliktir: ucuz olan öndedir, pahalısı yalnızca gerekince seçilir.
+export const pickProvider = (list: readonly Provider[], needs: Capability[]): Provider | null => list.find((p) => needs.every((c) => p.can[c])) ?? null;

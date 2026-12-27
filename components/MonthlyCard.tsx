@@ -42,7 +42,7 @@ export default function MonthlyCard({ hs, source, lang }: { hs: string; source: 
   const note = [
     (price ? m.price : m.value)[source],
     partial ? m.partial(last.year, f.monthName(latest.month, "long"), last.provisional) : last.provisional ? m.provisional(last.year) : "",
-    gap ? m.gap : "", noKg ? m.noKg : "",
+    gap ? m.gap : "", data.completeness?.status === "partial" ? m.partialValue : "", noKg ? m.noKg : "",
   ].filter(Boolean).join(" ");
 
   return (

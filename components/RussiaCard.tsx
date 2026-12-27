@@ -53,7 +53,7 @@ export default function RussiaCard({ hs, lang }: { hs: string; lang: Lang }) {
     return (
       <LineChart
         t={t} title={m.monthlyTitle} rowName={t.monthly.year} points={MONTHS.map((i) => f.monthName(i, "short"))} start={latest.month - 1}
-        note={[small ? m.monthlyNoteSmall : m.monthlyNote, partial ? t.monthly.partial(last.year, f.monthName(latest.month, "long"), last.provisional) : "", gap ? t.monthly.gap : ""].filter(Boolean).join(" ")}
+        note={[small ? m.monthlyNoteSmall : m.monthlyNote, partial ? t.monthly.partial(last.year, f.monthName(latest.month, "long"), last.provisional) : "", gap ? t.monthly.gap : "", d.monthly.completeness?.status === "partial" ? t.monthly.partialValue : ""].filter(Boolean).join(" ")}
         lines={years.map((y, i) => ({ code: String(y.year), name: y === last && partial ? t.monthly.partialName(y.year) : String(y.year), style: `year-${i + 3 - years.length}`, values: y.values.map((v) => (v === null ? null : v / unit)) }))}
         text={(v) => (v === null ? "-" : small ? f.num(v) : f.million(v * 1e6))} tick={f.num} badge={<SourceBadge t={t} kind="provider" label={t.badgeSource.eurostat} />}
       />
