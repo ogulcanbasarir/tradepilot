@@ -9,14 +9,14 @@ type Props = {
   t: Text; title: string; note?: string; lines: Line[]; text: (v: number | null) => string; tick: (v: number, digits: number) => string;
   points: (string | number)[]; // yatay eksen: yıllar veya aylar
   start?: number; // açılışta seçili dönem, verilmezse sonuncusu
-  rowName?: string; actions?: ReactNode; source?: ReactNode;
+  rowName?: string; badge?: ReactNode; actions?: ReactNode; source?: ReactNode;
 };
 
 // Türkiye her grafikte aynı renktedir ve daha kalındır, diğerleri sırayla renk alır.
 const styleOf = (lines: Line[], code: string) =>
   lines.find((l) => l.code === code)?.style ?? (code === "TR" ? "line-tr" : `line-${1 + lines.filter((l) => l.code !== "TR").findIndex((l) => l.code === code)}`);
 
-export default function LineChart({ t, title, note, points, start, lines, text, tick, rowName, actions, source }: Props) {
+export default function LineChart({ t, title, note, points, start, lines, text, tick, rowName, badge, actions, source }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
@@ -27,7 +27,7 @@ export default function LineChart({ t, title, note, points, start, lines, text, 
   }, []);
   const at = Math.min(picked ?? start ?? points.length - 1, points.length - 1);
 
-  const H = 220, left = 46, right = 12, bottom = 26, top = 10;
+  const H = 264, left = 48, right = 14, bottom = 32, top = 14;
   const highest = Math.max(...lines.flatMap((l) => l.values.map((v) => v ?? 0)), 1e-6) * 1.05;
   const size = 10 ** Math.floor(Math.log10(highest / 4));
   const step = [1, 2, 2.5, 5, 10].map((k) => k * size).find((k) => highest / k <= 5)!;
@@ -56,7 +56,7 @@ export default function LineChart({ t, title, note, points, start, lines, text, 
 
   return (
     <section className="card">
-      <div className="section-head"><h2>{title}</h2>{actions}</div>
+      <div className="section-head"><h2>{title} {badge}</h2>{actions}</div>
       {note && <p className="muted">{note}</p>}
       <ul className="legend" aria-live="polite">
         <li className="year">{points[at]}</li>
@@ -76,7 +76,7 @@ export default function LineChart({ t, title, note, points, start, lines, text, 
             {ticks.map((v) => (
               <g key={v}>
                 <line x1={left} x2={width - right} y1={y(v)} y2={y(v)} className={v === 0 ? "base-line" : "grid-line"} />
-                <text x={left - 8} y={y(v) + 4} textAnchor="end">{tick(v, digits)}</text>
+                <text x={left - 12} y={y(v) + 4} textAnchor="end">{tick(v, digits)}</text>
               </g>
             ))}
             {points.map((point, i) => (width > 480 || (points.length - 1 - i) % 2 === 0) && (

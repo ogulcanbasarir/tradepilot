@@ -1,6 +1,6 @@
 "use client";
-// Üstteki arama çubuğu: işlem, sektör, ürün, ülke.
-import { useEffect, useRef, useState } from "react";
+// Giriş alanı: başlık, iki sekmeli giriş barı (web sitesi veya ürün), işlem ve ülke seçimi, hızlı örnekler.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { countryName, MARKETS } from "@/lib/countries";
 import { formsOf } from "@/lib/hs";
 import type { Lang, Text } from "@/lib/i18n";
@@ -12,10 +12,15 @@ type Props = {
   lang: Lang;
   search: Search;
   title: string;
-  saved: boolean;
   onChange: (next: Partial<Search>) => void;
-  onSave: () => void;
+  onShow: () => void; // sonuçlara kaydırır
 };
+const TABS = ["url", "product"] as const;
+const EXAMPLES: { hs: string; tr: string; en: string }[] = [
+  { hs: "030284", tr: "Taze levrek", en: "Fresh sea bass" },
+  { hs: "030384", tr: "Dondurulmuş levrek", en: "Frozen sea bass" },
+  { hs: "040900", tr: "Doğal bal", en: "Natural honey" },
+];
 
 // Ürünün formu (taze, dondurulmuş, fileto...) yalnızca tanımdaki kelimelerden okunur; tanım söylemiyorsa etiket çıkmaz.
 function Forms({ t, product }: { t: Text; product: Product }) {
@@ -23,7 +28,11 @@ function Forms({ t, product }: { t: Text; product: Product }) {
   return forms.length > 0 && <span className="tags">{forms.map((x) => <span key={x} className={`tag ${x}`}>{t.form[x]}</span>)}</span>;
 }
 
-export default function Toolbar({ t, lang, search, title, saved, onChange, onSave }: Props) {
+export default function Toolbar({ t, lang, search, title, onChange, onShow }: Props) {
+  const h = t.hero;
+  const [tab, setTab] = useState<(typeof TABS)[number]>("product");
+  const [site, setSite] = useState("");
+  const [asked, setAsked] = useState<"" | "empty" | "soon">(""); // web sitesi sekmesinde düğmeye basıldı
   const [sector, setSector] = useState<Sector | "">("");
   const [typed, setTyped] = useState<string | null>(null); // null: liste kapalı
   const input = useRef<HTMLInputElement>(null);
@@ -60,77 +69,126 @@ export default function Toolbar({ t, lang, search, title, saved, onChange, onSav
     setTyped(null);
     input.current?.blur();
   };
+  // Yazı yoksa ekrandaki ürünün sonuçlarına gidilir. Yazı bir ürünle eşleşmiyorsa liste açık kalır ve nedeni orada yazar.
+  const submit = () => {
+    if (code) pick(code, list.find((p) => p.hs === code));
+    else if (!text) { setTyped(null); input.current?.blur(); onShow(); }
+    else if (text.length >= 2 && list[0]) pick(list[0].hs, list[0]);
+    else input.current?.focus();
+  };
+  const choose = (next: (typeof TABS)[number]) => { setTab(next); setTyped(null); setAsked(""); };
+  const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const next = tab === "url" ? "product" : "url";
+    choose(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
 
   return (
-    <div className="bar">
+    <section className="hero" aria-labelledby="hero-title">
       <div className="wrap">
-        <div>
-          <span className="label" id="mode-label">{t.direction}</span>
-          <div className="segmented" role="group" aria-labelledby="mode-label">
-            {(["sell", "buy"] as const).map((m) => (
-              <button key={m} aria-pressed={search.mode === m} onClick={() => search.mode !== m && onChange({ mode: m })}>{t[m]}</button>
-            ))}
-          </div>
-        </div>
-        <div>
-          <label htmlFor="sector">{t.sector}</label>
-          <select
-            id="sector"
-            value={sector}
-            onChange={(e) => setSector(e.target.value as Sector | "")} // yalnızca arama listesini süzer, açık ürünü değiştirmez
-          >
-            <option value="">{t.all}</option>
-            {Object.entries(SECTORS).map(([key, s]) => (
-              <option key={key} value={key}>{s[lang]}</option>
-            ))}
-          </select>
-        </div>
-        <div className="pick" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setTyped(null)}>
-          <label htmlFor="product">{t.product}</label>
-          <input
-            id="product"
-            ref={input}
-            autoComplete="off"
-            value={typed ?? title}
-            placeholder={title}
-            onFocus={() => setTyped("")}
-            onChange={(e) => setTyped(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") input.current?.blur();
-              if (e.key === "Enter") {
-                if (code) pick(code, list.find((p) => p.hs === code));
-                else if (list[0]) pick(list[0].hs, list[0]);
-              }
-            }}
-          />
-          {typed !== null && (
-            <div className="options">
-              {code && !list.some((p) => p.hs === code) && <button onClick={() => pick(code)}>{gtip ? t.searchGtip(code) : t.searchCode(code)}</button>}
-              {list.map((p) => (
-                <button key={p.hs} onClick={() => pick(p.hs, p)}>
-                  <small>{p.hs}</small>
-                  <span>{p[lang]}{p.notInTariff && <em> · {t.notInTariffShort}</em>}{p.noRecentTrade && <em> · {t.noRecentTrade}</em>}</span>
-                  <Forms t={t} product={p} />
+        <h1 id="hero-title">{h.title}</h1>
+        <p className="lead">{h.lead(MARKETS.length)}</p>
+        <div className="panel">
+          <div className="panel-top">
+            <div className="tabs" role="tablist" aria-label={h.tabs}>
+              {TABS.map((x) => (
+                <button key={x} id={`tab-${x}`} role="tab" aria-selected={tab === x} aria-controls="entry" tabIndex={tab === x ? 0 : -1} onClick={() => choose(x)} onKeyDown={arrows}>
+                  {h.tab[x]}{x === "url" && <small>{h.soon}</small>}
                 </button>
               ))}
-              {list.some((p) => p.noRecentTrade) && <p className="muted">{t.noRecentTradeNote}</p>}
-              {text.length < 2 && <p className="muted">{t.typeMore}</p>}
-              {text.length >= 2 && found === "searching" && <p className="muted">{t.searching}</p>}
-              {text.length >= 2 && found === "failed" && <p>{t.searchFailed}</p>}
-              {text.length >= 2 && Array.isArray(found) && !found.length && !code && <p>{t.noMatch}</p>}
             </div>
-          )}
+            <div className="segmented" role="group" aria-label={t.direction}>
+              {(["sell", "buy"] as const).map((m) => (
+                <button key={m} aria-pressed={search.mode === m} onClick={() => search.mode !== m && onChange({ mode: m })}>{t[m]}</button>
+              ))}
+            </div>
+          </div>
+
+          <div id="entry" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {tab === "url" ? (
+              <form className="entry entry-url" noValidate onSubmit={(e) => { e.preventDefault(); setAsked(site.trim() ? "soon" : "empty"); }}>
+                <div>
+                  <label htmlFor="site">{h.site}</label>
+                  <input id="site" type="url" inputMode="url" autoComplete="url" placeholder="www.firmaadi.com" value={site} onChange={(e) => { setSite(e.target.value); setAsked(""); }} />
+                </div>
+                <button className="btn primary" type="submit">{h.find}</button>
+              </form>
+            ) : (
+              <div className="entry">
+                {/* Düğmeye geçerken yazılan metin korunur, yoksa düğme neyi arayacağını bilemez. */}
+                <div className="pick" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget?.id !== "show" && setTyped(null)}>
+                  <label htmlFor="product">{t.product}</label>
+                  <input
+                    id="product"
+                    ref={input}
+                    autoComplete="off"
+                    value={typed ?? title}
+                    placeholder={title}
+                    onFocus={() => setTyped((now) => now ?? "")}
+                    onChange={(e) => setTyped(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") { setTyped(null); input.current?.blur(); }
+                      if (e.key === "Enter") submit();
+                    }}
+                  />
+                  {typed !== null && (
+                    // Bazı tarayıcılar düğmeye basınca odağı boşa düşürür; liste, seçim işlenmeden kapanmasın.
+                    <div className="options" onMouseDown={(e) => (e.target as Element).closest("button") && e.preventDefault()}>
+                      <div className="filter">
+                        <label htmlFor="sector">{t.sector}</label>
+                        <select id="sector" value={sector} onChange={(e) => setSector(e.target.value as Sector | "")}>
+                          <option value="">{t.all}</option>
+                          {Object.entries(SECTORS).map(([key, s]) => (
+                            <option key={key} value={key}>{s[lang]}</option>
+                          ))}
+                        </select>
+                      </div>
+                      {code && !list.some((p) => p.hs === code) && <button onClick={() => pick(code)}>{gtip ? t.searchGtip(code) : t.searchCode(code)}</button>}
+                      {list.map((p) => (
+                        <button key={p.hs} onClick={() => pick(p.hs, p)}>
+                          <small>{p.hs}</small>
+                          <span>{p[lang]}{p.notInTariff && <em> · {t.notInTariffShort}</em>}{p.noRecentTrade && <em> · {t.noRecentTrade}</em>}</span>
+                          <Forms t={t} product={p} />
+                        </button>
+                      ))}
+                      {list.some((p) => p.noRecentTrade) && <p className="muted">{t.noRecentTradeNote}</p>}
+                      {text.length < 2 && <p className="muted">{t.typeMore}</p>}
+                      {text.length >= 2 && found === "searching" && <p className="muted">{t.searching}</p>}
+                      {text.length >= 2 && found === "failed" && <p>{t.searchFailed}</p>}
+                      {text.length >= 2 && Array.isArray(found) && !found.length && !code && <p>{t.noMatch}</p>}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="country">{search.mode === "buy" ? t.buyer : t.target}</label>
+                  <select id="country" value={search.country} onChange={(e) => onChange({ country: e.target.value })}>
+                    {countries.map((c) => (
+                      <option key={c} value={c}>{countryName(c, lang)}</option>
+                    ))}
+                  </select>
+                </div>
+                <button id="show" className="btn primary" onMouseDown={(e) => e.preventDefault()} onClick={submit} onBlur={(e) => e.relatedTarget !== input.current && setTyped(null)}>{h.show}</button>
+              </div>
+            )}
+            {/* Web sitesi analizi henüz yok: adres hiçbir yere gönderilmez, kullanıcı ürün aramasına yönlendirilir. */}
+            {tab === "url" && (
+              <div className="notice-line" role="status">
+                {asked === "empty" && <p>{h.siteEmpty}</p>}
+                {asked === "soon" && <p>{h.siteSoon} <button className="link" onClick={() => { choose("product"); setTimeout(() => input.current?.focus()); }}>{h.goProduct}</button></p>}
+              </div>
+            )}
+          </div>
         </div>
-        <div>
-          <label htmlFor="country">{search.mode === "buy" ? t.buyer : t.target}</label>
-          <select id="country" value={search.country} onChange={(e) => onChange({ country: e.target.value })}>
-            {countries.map((c) => (
-              <option key={c} value={c}>{countryName(c, lang)}</option>
-            ))}
-          </select>
+
+        <div className="chips">
+          <span>{h.examples}</span>
+          {EXAMPLES.map((p) => (
+            <button key={p.hs} aria-pressed={search.hs === p.hs} onClick={() => { choose("product"); onChange({ hs: p.hs, name: { ...p } }); }}>{p[lang]} <small>{p.hs}</small></button>
+          ))}
         </div>
-        <button className="btn" onClick={onSave}>{saved ? t.unsave : t.save}</button>
       </div>
-    </div>
+    </section>
   );
 }

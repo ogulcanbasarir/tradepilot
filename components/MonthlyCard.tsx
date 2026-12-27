@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import type { Monthly, MonthlySource } from "@/lib/types";
 import LineChart from "./LineChart";
+import SourceBadge from "./SourceBadge";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
@@ -52,6 +53,7 @@ export default function MonthlyCard({ hs, source, lang }: { hs: string; source: 
         values: price ? y.prices : y.values.map((v) => (v === null ? null : v / 1e6)),
       }))}
       text={price ? f.price : (v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num}
+      badge={<SourceBadge t={t} kind={price ? "inference" : "provider"} label={t.badgeSource[source === "turkiye" ? "eurostat" : "census"]} />}
       actions={hasPrice && (
         <div className="segmented small" role="group" aria-label={m.show}>
           {(["value", "price"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v === "value" ? m.valueButton : m.priceButton(currency)}</button>)}

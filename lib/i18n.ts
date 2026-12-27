@@ -1,4 +1,5 @@
 // Ekrandaki bütün yazılar. Bir yazıyı değiştirmek için iki dilde de burayı düzenle.
+import type { SourceKind } from "./badges";
 import type { Region } from "./buyers";
 import type { Form } from "./hs";
 import type { MonthlySource, SideSource, SourceId } from "./types";
@@ -194,6 +195,33 @@ const tr = {
   exportsShareNote: "Pay = o ülkeye ihracat ÷ Türkiye'nin bu üründeki toplam ihracatı.",
   exportsNone: "Kaynakta Türkiye'nin bu üründe son yıllara ait ihracat kaydı yok. Bu, ihracatın sıfır olduğu anlamına gelmez.",
   exportsSource: (u: string | null, f: string) => `Kaynak: Eurostat, DS-059341, Türkiye'nin bildirimi.${u ? ` Kaynağın güncellemesi ${u}.` : ""} Çekildiği tarih ${f}.`,
+  hero: {
+    title: "Ürününü hangi ülke, kimden, kaça alıyor?",
+    lead: (n: number) => `${n} pazarın resmî ithalat kayıtlarında pazar büyüklüğünü, rakip ülkeleri ve kilo fiyatını gör.`,
+    tabs: "Giriş türü",
+    tab: { url: "Web siteni analiz et", product: "Ürün veya HS6 ara" },
+    soon: "Hazırlanıyor",
+    site: "Firmanın web adresi (URL)",
+    find: "Pazar ve alıcı bul",
+    siteEmpty: "Önce firmanın web adresini yaz.",
+    siteSoon: "Adım 2 hazırlanıyor: web sitesi analizi henüz çalışmıyor. Yazdığın adres hiçbir yere gönderilmedi. Şimdilik ürününü arayarak devam edebilirsin.",
+    goProduct: "Ürün veya HS6 ara",
+    show: "Pazarı göster",
+    examples: "Örnekler:",
+  },
+  coverage: (n: number) => `${n} pazar · canlı`,
+  coverageAbout: "Rakamlar resmî kaynaklardan istenir. Gelen cevap 1 ile 7 gün arasında saklanır.",
+  language: "Dil",
+  themeDark: "Koyu temaya geç",
+  themeLight: "Açık temaya geç",
+  // Kaynak rozetleri, bkz. lib/badges.ts
+  badge: {
+    provider: { name: "Veri sağlayıcı", about: "Resmî veri kaynağından alınan rakam." },
+    website: { name: "Web sitesi", about: "Firmanın kendi sitesinde yazan bilgi." },
+    external: { name: "Rapor veya dizin", about: "Firmanın kendi sitesinden değil, üçüncü bir kaynaktan gelen bilgi." },
+    inference: { name: "Çıkarım", about: "Kaynaktaki rakamlardan hesaplanan veya yorumlanan sonuç. Tablolardaki pay, değişim ve kilo fiyatı sütunları da hesaplamadır." },
+  } as Record<SourceKind, { name: string; about: string }>,
+  badgeSource: { eurostat: "Eurostat", hmrc: "HMRC", census: "US Census", comtrade: "UN Comtrade" } as Record<SourceId, string>,
   buyers: {
     title: "Örnek alıcı ve ithalatçı firmalar (Pilot)",
     note: "Bu liste tüm pazarı kapsamaz; kamuya açık kaynaklardan doğrulanmış örnek firmalardır. Aktif alım veya güvenilirlik garantisi değildir.",
@@ -449,6 +477,32 @@ const en: typeof tr = {
   exportsShareNote: "Share = exports to that country ÷ Türkiye's total exports of this product.",
   exportsNone: "The source has no recent record of Türkiye exporting this product. This does not mean exports were zero.",
   exportsSource: (u, f) => `Source: Eurostat, DS-059341, as declared by Türkiye.${u ? ` Updated by the source ${u}.` : ""} Retrieved ${f}.`,
+  hero: {
+    title: "Which countries buy your product, from whom and at what price?",
+    lead: (n) => `See market size, competing countries and price per kg in the official import records of ${n} markets.`,
+    tabs: "Input type",
+    tab: { url: "Analyse your website", product: "Search product or HS6" },
+    soon: "In progress",
+    site: "Company web address (URL)",
+    find: "Find markets and buyers",
+    siteEmpty: "Enter the company web address first.",
+    siteSoon: "Step 2 is in progress: website analysis does not work yet. The address you typed was not sent anywhere. For now you can continue by searching for your product.",
+    goProduct: "Search product or HS6",
+    show: "Show market",
+    examples: "Examples:",
+  },
+  coverage: (n) => `${n} markets · live`,
+  coverageAbout: "Figures are requested from official sources. Each answer is kept for 1 to 7 days.",
+  language: "Language",
+  themeDark: "Switch to dark theme",
+  themeLight: "Switch to light theme",
+  badge: {
+    provider: { name: "Data provider", about: "Figure taken from an official data source." },
+    website: { name: "Website", about: "Information stated on the company's own website." },
+    external: { name: "Report or directory", about: "Information from a third party, not from the company's own website." },
+    inference: { name: "Derived", about: "Result calculated or interpreted from the source figures. Share, change and price per kg columns in the tables are also calculated." },
+  },
+  badgeSource: { eurostat: "Eurostat", hmrc: "HMRC", census: "US Census", comtrade: "UN Comtrade" },
   buyers: {
     title: "Sample buyers and importers (Pilot)",
     note: "This list does not cover the whole market; these are sample companies verified from public sources. It is not a guarantee of active buying or reliability.",

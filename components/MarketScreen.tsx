@@ -1,12 +1,14 @@
 "use client";
 // Ana ekran. Seçimleri tutar, veriyi /api/market adresinden ister ve parçaları dizer.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { countryName, MARKETS } from "@/lib/countries";
 import { excludesFillet, formsOf, matchesOfficial } from "@/lib/hs";
 import { formatters, TEXT, type Lang } from "@/lib/i18n";
 import { PRODUCTS, shortName, type Product } from "@/lib/products";
 import type { Market, Mode, Tariff } from "@/lib/types";
 import Results from "./Results";
+import SourceBadge from "./SourceBadge";
+import ThemeToggle from "./ThemeToggle";
 import Toolbar from "./Toolbar";
 
 export type Search = { hs: string; country: string; mode: Mode; name?: Product };
@@ -49,6 +51,7 @@ export default function MarketScreen() {
   const [error, setError] = useState<string | null>(null);
   const [tariff, setTariff] = useState<Tariff | null>(null); // kaynakta veri olmasa da gelir
   const [attempt, setAttempt] = useState(0);
+  const result = useRef<HTMLElement>(null);
   const t = TEXT[lang];
   const f = formatters(lang);
 
@@ -86,6 +89,8 @@ export default function MarketScreen() {
     return () => stop.abort();
   }, [hs, country, mode, attempt]);
 
+  const show = () => result.current?.scrollIntoView({ block: "start" });
+
   const change = (next: Partial<Search>) => {
     const s: Search = { ...(search ?? START), ...next };
     if (next.hs && !next.name) s.name = undefined;
@@ -93,6 +98,8 @@ export default function MarketScreen() {
     setView("analysis");
     // Seçim adres çubuğuna da yazılır, böylece sayfa yenilenince kaybolmaz.
     window.history.replaceState(null, "", `?hs=${s.hs}&country=${s.country}&mode=${s.mode}`);
+    // Telefonda sonuçlar giriş alanının altında kalır; ürün seçilince görünür yere getirilir.
+    if (next.hs && result.current && result.current.getBoundingClientRect().top > window.innerHeight * 0.7) show();
   };
 
   const store = (list: Search[]) => {
@@ -119,22 +126,27 @@ export default function MarketScreen() {
     <>
       <header>
         <div className="wrap">
-          <b>Trade<span>Pilot</span></b>
+          <b>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true"><path d="M3 20.5h18M5 14.5 17.5 4M9.5 3.5H18V12" /></svg>
+            Trade<span>Pilot</span>
+          </b>
           <nav>
             <button aria-pressed={view === "analysis"} onClick={() => setView("analysis")}>{t.analysis}</button>
             <button aria-pressed={view === "saved"} onClick={() => setView("saved")}>{t.savedSearches}{saved.length ? ` (${saved.length})` : ""}</button>
           </nav>
-          <div className="lang">
+          <span className="coverage" title={t.coverageAbout}>{t.coverage(MARKETS.length)}</span>
+          <div className="lang" role="group" aria-label={t.language}>
             {(["tr", "en"] as const).map((l) => (
               <button key={l} aria-pressed={lang === l} onClick={() => chooseLang(l)}>{l.toUpperCase()}</button>
             ))}
           </div>
+          <ThemeToggle t={t} />
         </div>
       </header>
 
       {view === "saved" ? (
         <main className="wrap saved">
-          <h2>{t.savedSearches}</h2>
+          <h1>{t.savedSearches}</h1>
           {!saved.length && <p className="card message">{t.noSaved}</p>}
           {saved.map((s) => (
             <div key={s.hs + s.country + s.mode} className="saved-row">
@@ -148,13 +160,13 @@ export default function MarketScreen() {
         </main>
       ) : (
         <>
-          <Toolbar
-            t={t} lang={lang} search={search} title={title} saved={isSaved} onChange={change}
-            onSave={() => store(isSaved ? saved.filter((s) => !same(s, search)) : [...saved, { ...search, name: search.name ?? { hs: search.hs, tr: official.tr || title, en: official.en || title } }])}
-          />
-          <main className="wrap">
+          <Toolbar t={t} lang={lang} search={search} title={title} onChange={change} onShow={show} />
+          <main className="wrap" ref={result}>
             <div className="title">
-              <h1>{title}</h1>
+              <div className="title-row">
+                <h2 className="product">{title}</h2>
+                <button className="btn" aria-pressed={isSaved} onClick={() => store(isSaved ? saved.filter((s) => !same(s, search)) : [...saved, { ...search, name: search.name ?? { hs: search.hs, tr: official.tr || title, en: official.en || title } }])}>{isSaved ? t.unsave : t.save}</button>
+              </div>
               <p className="muted">HS {search.hs.slice(0, 4)}.{search.hs.slice(4)} · {t.importsOf(countryName(search.country, lang))}</p>
               {tariff && !tariff.text && <p>{t.notInTariff(tariff.date)}</p>}
               {forms.length > 0 && excludesFillet(search.hs) && <p className="muted">{t.noFillet}</p>}
@@ -180,6 +192,9 @@ export default function MarketScreen() {
           </main>
           {market && (
             <footer className="wrap muted">
+              <ul className="badge-key">
+                {(["provider", "website", "external", "inference"] as const).map((k) => <li key={k}><SourceBadge t={t} kind={k} /> {t.badge[k].about}</li>)}
+              </ul>
               <p>{t.source(market.source, market.latestMonth ? f.month(market.latestMonth) : market.updated && f.date(market.updated), f.date(market.fetched), market.year)}</p>
               <p>{t.modeMethod[market.mode]}</p>
               <p>{t.method[market.source]}</p>

@@ -1,15 +1,17 @@
 "use client";
 // Seçilen ürün ve ülkenin sonuçları. Satış ve alım modları farklı tablo, grafik ve değerlendirme gösterir.
 import { buyersFor, CHECKED, type Buyer } from "@/lib/buyers";
+import { hostOf, linkKind, type SourceKind } from "@/lib/badges";
 import { evaluate, isRegular, percentDiff, RULES, shareBefore } from "@/lib/analysis";
 import { cheapestSupplier, isCountry, rankOf, shareOf, topSupplier } from "@/lib/calc";
 import { COMTRADE, countryName } from "@/lib/countries";
 import { CENSUS_NOTICE, comtradeUrl, EXPORTS_URL, formatters, SOURCE_URL, TEXT, type Lang } from "@/lib/i18n";
 import { findingText, summaryOf } from "@/lib/summary";
-import type { ExportRow, Market, MarketRow, SourceRow, Supplier, Warning } from "@/lib/types";
+import type { ExportRow, Market, MarketRow, SourceId, SourceRow, Supplier, Warning } from "@/lib/types";
 import DataTable, { type Column } from "./DataTable";
 import LineChart, { type Line } from "./LineChart";
 import MonthlyCard from "./MonthlyCard";
+import SourceBadge from "./SourceBadge";
 
 export default function Results({ market, lang, onCountry }: { market: Market; lang: Lang; onCountry: (c: string) => void }) {
   const t = TEXT[lang];
@@ -23,12 +25,16 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const sourceLine = t.source(market.source, market.latestMonth ? f.month(market.latestMonth) : market.updated && f.date(market.updated), f.date(market.fetched), year);
   const eurostatLine = t.source("eurostat", market.source === "eurostat" && market.updated ? f.date(market.updated) : null, f.date(market.fetched), markets?.year ?? sources?.year ?? null);
 
+  // Kaynaktan olduğu gibi gelen rakam "veri sağlayıcı", bizim hesapladığımız pay, değişim ve fiyat "çıkarım" rozeti alır.
+  const badge = (kind: SourceKind, id: SourceId = market.source) => <SourceBadge t={t} kind={kind} label={t.badgeSource[id]} />;
+
   const country = <R extends { code: string }>(): Column<R> => ({ name: t.country, sort: (r) => name(r.code), text: (r) => name(r.code) });
 
   const marketTable = markets && markets.year !== null && markets.rows.length > 0 && (
     <>
       <DataTable<MarketRow>
         t={t} lang={lang} title={t.markets(markets.year)} rows={markets.rows} selected={market.country} onPick={onCountry} footer={eurostatLine}
+        badge={<>{badge("provider", "eurostat")}{markets.rows.some((r) => r.currency === "£") && <> {badge("provider", "hmrc")}</>}</>}
         notes={[t.marketsNote, ...(markets.rows.some((r) => r.currency === "£") ? [t.ukNote] : []), ...(us ? [t.usNote] : un ? [t.unNote(here)] : [])]}
         columns={[
           country(),
@@ -45,7 +51,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   );
   const sourceTable = sources && sources.year !== null && sources.rows.length > 0 && (
     <DataTable<SourceRow>
-      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} notes={[t.sourcesNote(here), ...(us ? [t.usSourcesNote] : un ? [t.unSourcesNote(here)] : [])]}
+      t={t} lang={lang} title={t.sources(sources.year)} rows={sources.rows} footer={eurostatLine} badge={badge("provider", "eurostat")} notes={[t.sourcesNote(here), ...(us ? [t.usSourcesNote] : un ? [t.unSourcesNote(here)] : [])]}
       columns={[
         country(),
         { name: t.value("€"), sort: (r) => r.value, text: (r) => f.million(r.value) },
@@ -60,7 +66,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
   const exportsLine = exports && t.exportsSource(exports.updated && f.date(exports.updated), f.date(exports.fetched));
   const exportTable = exports && (exports.year !== null && exports.rows.length > 0 ? (
     <DataTable<ExportRow>
-        t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!}
+        t={t} lang={lang} title={t.exports(exports.year)} rows={exports.rows} selected={market.country} footer={exportsLine!} badge={badge("provider", "eurostat")}
         notes={[un ? t.unExportsNote(here) : t.exportsNote, t.exportsSystem, `${t.exportsShareNote} ${t.dash}`, ...(exports.provisional ? [t.provisional(exports.year)] : [])]}
         columns={[
           country(),
@@ -87,7 +93,10 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         <li key={b.name}>
           <div><b>{b.name}</b><small>{[b.city, name(b.country), t.buyers.region[b.region]].filter(Boolean).join(", ")}</small></div>
           <span>{b.role[lang]}</span>
-          <p>{b.note[lang]} <a href={b.source} target="_blank" rel="noopener noreferrer">{t.buyers.source}: {new URL(b.source).hostname.replace("www.", "")}</a></p>
+          <div>
+            <p>{b.note[lang]}</p>
+            <p className="from"><SourceBadge t={t} kind={linkKind(b.source)} /> <a href={b.source} target="_blank" rel="noopener noreferrer">{hostOf(b.source)}<span className="sr-only"> ({t.buyers.source}, {b.name})</span></a></p>
+          </div>
         </li>
       ))}
     </ul>
@@ -146,20 +155,21 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
     }
   };
 
-  // ad, değer, kısa not, açıklama
-  const facts: [string, string, string?, string?][] = [
-    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`, undefined, us ? t.basis : un ? t.unBasis[market.valuation ?? "UNKNOWN"] : undefined],
-    [t.against(year - 1), f.change(market.change)],
+  // ad, değer, rozet, kısa not, açıklama
+  type Fact = [string, string, SourceKind, string?, string?];
+  const facts: Fact[] = [
+    [t.imports(year), lang === "tr" ? `${f.million(market.value)} mn ${currency}` : `${currency}${f.million(market.value)}M`, "provider", undefined, us ? t.basis : un ? t.unBasis[market.valuation ?? "UNKNOWN"] : undefined],
+    [t.against(year - 1), f.change(market.change), "inference"],
     ...(buy
       ? ([
-          [t.topSupplier, top ? name(top.code) : "-", top ? f.share(top.share) : undefined],
-          [t.lowPrice, f.perKg(cheapest?.price ?? null, currency), cheapest ? `${name(cheapest.code)}, ${t.lowPriceNote}` : undefined],
-        ] as [string, string, string?, string?][])
+          [t.topSupplier, top ? name(top.code) : "-", "inference", top ? f.share(top.share) : undefined],
+          [t.lowPrice, f.perKg(cheapest?.price ?? null, currency), "inference", cheapest ? `${name(cheapest.code)}, ${t.lowPriceNote}` : undefined],
+        ] as Fact[])
       : ([
-          [us || un ? t.shareTRorigin : t.shareTR, turkiye ? f.share(turkiye.share) : t.none, rank ? t.rank(rank) : t.noneNote, t.shareNote[market.source]],
-          ...(turkiye ? [[t.priceTR, f.perKg(turkiye.price, currency)]] : []),
-        ] as [string, string, string?, string?][])),
-    [t.avgPrice, f.perKg(market.price, currency)],
+          [us || un ? t.shareTRorigin : t.shareTR, turkiye ? f.share(turkiye.share) : t.none, "inference", rank ? t.rank(rank) : t.noneNote],
+          ...(turkiye ? [[t.priceTR, f.perKg(turkiye.price, currency), "inference"]] : []),
+        ] as Fact[])),
+    [t.avgPrice, f.perKg(market.price, currency), "inference"],
   ];
 
   // Satışta rakiplerin payı, alımda tedarikçilerin fiyatı çizilir. Türkiye ilk sıralarda değilse de satışta eklenir.
@@ -208,15 +218,18 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         {us && <p className="muted notice">{CENSUS_NOTICE}</p>}
       </section>
       <dl className="kpis">
-        {facts.map(([label, value, note, explain]) => (
+        {facts.map(([label, value, kind, note, explain]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
             {note && <dd className="kpi-note">{note}</dd>}
             {explain && <dd className="explain">{explain}</dd>}
+            <dd className="from">{badge(kind)}</dd>
           </div>
         ))}
       </dl>
+      {/* Payın ne ölçtüğü kaynaktan kaynağa değişir, rakamların hemen altında yazar. */}
+      {!buy && <p className="muted kpi-about"><b>{us || un ? t.shareTRorigin : t.shareTR}:</b> {t.shareNote[market.source]}</p>}
       {market.warnings.length > 0 && (
         <ul className="warnings">
           {market.warnings.map((w) => <li key={w.type}>{say(w)}</li>)}
@@ -225,7 +238,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       <div className="stack">
         {market.measures && (
           <section className="card">
-            <div className="section-head"><h2>{t.measures(year)}</h2></div>
+            <div className="section-head"><h2>{t.measures(year)} {badge("provider")}</h2></div>
             <p className="muted">{t.measuresNote}</p>
             <div className="scroll">
               <table className="measures">
@@ -245,7 +258,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
         )}
         {findings.length > 0 && (
           <section className="card">
-            <div className="section-head"><h2>{buy ? t.evaluationBuy : t.evaluationSell(here)}</h2></div>
+            <div className="section-head"><h2>{buy ? t.evaluationBuy : t.evaluationSell(here)} {badge("inference")}</h2></div>
             <ul className="findings">
               {findings.map((x) => {
                 const { title, text } = findingText(x, market, lang);
@@ -259,16 +272,16 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
           </section>
         )}
         <div className="charts">
-          <LineChart t={t} title={t.trend(here, currency)} points={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
+          <LineChart t={t} title={t.trend(here, currency)} badge={badge("provider")} points={years} lines={totalLines} text={(v) => (v === null ? "-" : f.million(v * 1e6))} tick={f.num} />
           {detailLines.length > 0 && !noPrices && (buy
-            ? <LineChart t={t} title={t.priceChart(currency)} note={us ? t.priceChartNoteCensus : t.priceChartNote} points={years} lines={detailLines} text={f.price} tick={f.num} />
-            : <LineChart t={t} title={t.shareChart} note={t.shareChartNote(here)} points={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
+            ? <LineChart t={t} title={t.priceChart(currency)} badge={badge("inference")} note={us ? t.priceChartNoteCensus : t.priceChartNote} points={years} lines={detailLines} text={f.price} tick={f.num} />
+            : <LineChart t={t} title={t.shareChart} badge={badge("inference")} note={t.shareChartNote(here)} points={years} lines={detailLines} text={f.share} tick={(v, d) => f.num(v, d)} />)}
         </div>
         {us && <MonthlyCard hs={market.hs} source="census" lang={lang} />}
         {suppliers.length ? (
           <DataTable<Supplier>
             key={market.mode}
-            t={t} lang={lang} title={buy ? t.options(year) : t.rivals(year)} rows={suppliers} footer={sourceLine}
+            t={t} lang={lang} title={buy ? t.options(year) : t.rivals(year)} rows={suppliers} footer={sourceLine} badge={badge("provider")}
             notes={[t.shareBase(here), `${t.notCompanies} ${t.partner[market.source]}`, t.dash]}
             columns={buy
               ? [...base, { name: t.versusAverage, sort: (s) => versus(s, market.price), text: (s) => f.change(versus(s, market.price)) }, share, change,

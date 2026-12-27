@@ -9,10 +9,16 @@ export const metadata: Metadata = {
   description: "Ürün ve ülke bazında dış ticaret verisi",
 };
 
+// Seçilen tema ilk boyamadan önce uygulanır, sayfa açılırken yanlış renk görünmez.
+const THEME = `try{var t=localStorage.getItem("tradepilot-theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="tr">
-      <body>{children}</body>
+    <html lang="tr" suppressHydrationWarning>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
+        {children}
+      </body>
     </html>
   );
 }
