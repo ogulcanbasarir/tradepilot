@@ -17,8 +17,3 @@ test("kapsam rozeti gerçek pazar sayısını yazar", () => {
   assert.equal(TEXT.tr.coverage(MARKETS.length), "48 pazar · canlı");
   assert.match(TEXT.tr.coverageAbout, /saklanır/);
 });
-
-test("web sitesi sekmesi çalışmadığını ve adresin gönderilmediğini iki dilde de söyler", () => {
-  assert.match(TEXT.tr.hero.siteSoon, /henüz çalışmıyor.*hiçbir yere gönderilmedi/);
-  assert.match(TEXT.en.hero.siteSoon, /does not work yet.*not sent anywhere/);
-});

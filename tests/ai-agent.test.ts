@@ -1,0 +1,297 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { test } from "node:test";
+import { gzipSync } from "node:zlib";
+import { acceptFound, analyseSite, chooseMarkets, companyOf, matchHs, research, seasonOf, type Deps } from "../lib/ai/agent";
+import { askClaude, ClaudeError } from "../lib/ai/claude";
+import { draftIsClean, marketSentence, templateDraft, type DraftFacts } from "../lib/ai/drafts";
+import { isSource, readSse, sourcesOf, toSse, type AgentEvent, type BuyerFinding } from "../lib/ai/events";
+import { contactOf, findQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
+import { createGet, createReader, isPublicIp, parseSiteUrl, readHtml, readSite, safeLookup, SiteError, type Page } from "../lib/ai/siteReader";
+import { BUYERS } from "../lib/buyers";
+import { SourceError, type Market, type MarketRow, type Monthly, type Supplier } from "../lib/types";
+
+const kindOf = (kind: string) => (e: unknown) => e instanceof SiteError && e.kind === kind;
+
+test("SSRF: yalnızca http/https açılır, iç ağ adları ve portlar reddedilir", () => {
+  assert.equal(parseSiteUrl("firma.com.tr/urunler").href, "https://firma.com.tr/urunler");
+  assert.equal(parseSiteUrl("http://firma.com").href, "http://firma.com/");
+  for (const u of ["ftp://firma.com", "file:///etc/passwd", "javascript:alert(1)", "data:text/html,x", "gopher://a.com", "", "firma", "https://ali:sifre@firma.com"]) assert.throws(() => parseSiteUrl(u), kindOf("invalid"), u);
+  for (const u of ["localhost", "http://localhost:3000", "firma.com:8080", "https://firma.com:22", "http://a.localhost", "http://db.internal", "http://nas.local.", "http://127.0.0.1", "http://2130706433", "http://0x7f.1", "http://0177.0.0.1", "http://10.0.0.5", "http://172.20.1.1", "http://192.168.1.1", "http://169.254.169.254/latest/meta-data", "http://100.64.0.1", "http://0.0.0.0", "http://[::1]", "http://[::ffff:127.0.0.1]", "http://[fd00::1]", "http://[fe80::1]", "http://[64:ff9b::7f00:1]", "http://[2002:7f00:1::]"]) assert.throws(() => parseSiteUrl(u), kindOf("private"), u);
+  assert.equal(isPublicIp("8.8.8.8"), true);
+  assert.equal(isPublicIp("2606:4700::1111"), true);
+  assert.equal(isPublicIp("172.32.0.1"), true);
+  assert.equal(isPublicIp("bozuk"), false);
+});
+
+test("SSRF: alan adının bir IP'si bile iç ağdaysa bağlantı kurulmaz", async () => {
+  const look = (list: { address: string; family: number }[]) => new Promise<{ error: unknown; address: unknown }>((done) => safeLookup((_, cb) => cb(null, list))("firma.com", {}, (error, address) => done({ error, address })));
+  assert.ok(kindOf("private")((await look([{ address: "8.8.8.8", family: 4 }, { address: "10.0.0.1", family: 4 }])).error));
+  assert.ok(kindOf("private")((await look([])).error));
+  assert.equal((await look([{ address: "8.8.8.8", family: 4 }])).address, "8.8.8.8");
+  // Gerçek bağlantı yolu: iç ağa çözülen alan adı sunucuya hiç ulaşmaz.
+  let hits = 0;
+  const server = http.createServer((_, res) => { hits++; res.end("x"); }).listen(0);
+  const { port } = server.address() as AddressInfo;
+  await assert.rejects(createGet(safeLookup((_, cb) => cb(null, [{ address: "127.0.0.1", family: 4 }])))(new URL(`http://firma.com:${port}/`), AbortSignal.timeout(2000)), kindOf("private"));
+  assert.equal(hits, 0);
+  server.close();
+});
+
+test("SSRF: yönlendirme de denetlenir, sonsuz yönlendirme kesilir", async () => {
+  const to = (location: string) => createReader(async () => ({ status: 302, headers: { location }, body: Buffer.alloc(0) }));
+  await assert.rejects(to("http://169.254.169.254/")("firma.com"), kindOf("private"));
+  await assert.rejects(to("file:///etc/passwd")("firma.com"), kindOf("invalid"));
+  await assert.rejects(to("/tekrar")("firma.com"), kindOf("unreachable"));
+});
+
+test("boyut sınırı, sıkıştırma ve süre sınırı gerçek bağlantıda çalışır", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/zip") { res.setHeader("content-encoding", "gzip"); return res.end(gzipSync("<p>merhaba</p>")); }
+    if (req.url === "/bomba") { res.setHeader("content-encoding", "gzip"); return res.end(gzipSync(Buffer.alloc(30_000_000, 97))); }
+    if (req.url === "/bekle") return;
+    res.end();
+  }).listen(0);
+  const { port } = server.address() as AddressInfo;
+  const local = createGet(((_h: string, o: { all?: boolean }, cb: (...a: unknown[]) => void) => (o.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4))) as never);
+  const get = (path: string, ms = 3000) => local(new URL(`http://firma.com:${port}${path}`), AbortSignal.timeout(ms));
+  assert.equal((await get("/zip")).body.toString(), "<p>merhaba</p>");
+  assert.equal((await get("/bomba")).body.length, 1_500_000);
+  await assert.rejects(get("/bekle", 150));
+  server.closeAllConnections();
+  server.close();
+});
+
+const HTML = `<!doctype html><html lang="en"><head><title>Ege Balık | Premium fish</title><meta name="description" content="We export frozen sea bass &amp; sea bream."><style>.x{}</style></head>
+<body><script>var a="gizli sea bass"</script><nav><a href="/contact">Contact</a></nav><p>We are an importer of whole sea bass from Greece and T&uuml;rkiye for restaurants.</p>
+<a href="mailto:info@egebalik.com?subject=x">Yaz</a><a href="mailto:ali.veli@egebalik.com">Ali</a><a href="tel:+49 40 1234567">Ara</a></body></html>`;
+const page = (html = HTML, url = "https://www.egebalik.com/"): Page => readHtml(html, url);
+
+test("sayfa metni temizlenir, betik ve stil okunmaz", () => {
+  const p = page();
+  assert.equal(p.title, "Ege Balık | Premium fish");
+  assert.equal(p.description, "We export frozen sea bass & sea bream.");
+  assert.doesNotMatch(p.text, /gizli|\.x\{/);
+  assert.match(p.text, /Türkiye/);
+  assert.equal(companyOf(p), "Ege Balık");
+  assert.equal(companyOf(page(HTML, "https://baska.com/")), null);
+});
+
+test("site açılmazsa hata yerine kullanıcının yazdığı metin kullanılır", async () => {
+  const blocked = createReader(async () => ({ status: 403, headers: {}, body: Buffer.alloc(0) }));
+  assert.deepEqual(await readSite("firma.com", " levrek ", blocked), { page: null, text: "levrek", problem: "siteBlocked" });
+  const script = createReader(async () => ({ status: 200, headers: { "content-type": "text/html" }, body: Buffer.from("<div id=root></div><script>x</script>") }));
+  assert.equal((await readSite("firma.com", "", script)).problem, "siteEmpty");
+  assert.equal((await readSite("http://10.0.0.1", "levrek", blocked)).problem, "siteRefused");
+  assert.equal((await readSite("", "levrek", blocked)).problem, null);
+});
+
+const noProducts = async () => [];
+test("HS6 eşleştirme: site kelimeleri mevcut kodlara bağlanır", async () => {
+  const codes = async (site: string, typed = "") => (await matchHs(site, typed, noProducts)).map((o) => o.hs);
+  assert.equal((await codes("", "dondurulmuş levrek"))[0], "030384");
+  assert.equal((await codes("Fresh sea bass, fresh sea bream"))[0], "030284");
+  assert.equal((await codes("Frozen sea bass fillets"))[0], "030384");
+  assert.equal((await codes("Doğal çiçek balı ve çam balı üretiyoruz"))[0], "040900");
+  assert.deepEqual(await codes("Taze balık satıyoruz"), []); // "bal", "balık" içinde sayılmaz
+  assert.deepEqual(await codes("Danışmanlık hizmeti"), []);
+  const [first] = await matchHs("Biz dondurulmuş levrek ihraç ediyoruz.", "", noProducts);
+  assert.equal(first.why, "Biz dondurulmuş levrek ihraç ediyoruz.");
+  assert.equal(first.source.kind, "inference");
+});
+
+test("HS6 eşleştirme: listede olmayan ürün katalogdan aranır", async () => {
+  const options = await matchHs("", "buğday unu", async (q) => (q === "buğday unu" ? [{ hs: "110100", tr: "Buğday unu", en: "Wheat flour" }] : []));
+  assert.deepEqual(options.map((o) => o.hs), ["110100"]);
+});
+
+test("kaynak etiketi: türü, adı ve adresi olmayan bulgu geçerli sayılmaz", () => {
+  assert.ok(isSource({ kind: "website", label: "a.com", url: "https://a.com/" }));
+  assert.ok(isSource({ kind: "inference", label: "HS6" }));
+  for (const bad of [null, {}, { kind: "website", label: "a.com" }, { kind: "external", label: "x" }, { kind: "tahmin", label: "x" }, { kind: "provider", label: "" }, { kind: "website", label: "x", url: "javascript:alert(1)" }]) assert.equal(isSource(bad), false);
+  assert.deepEqual(sourcesOf({ type: "drafts", drafts: [{ buyer: "1", name: "a", lang: "en", subject: "", body: "", by: "ai", sources: [] }] }), [null]);
+});
+
+test("olaylar SSE biçiminde gider, bölünmüş gelse de okunur", () => {
+  const e: AgentEvent = { type: "log", step: 1, code: "siteRead", name: "satır\n\nsonu" };
+  const all = toSse(e) + ": ping\n\n" + toSse({ type: "end" });
+  const first = readSse(all.slice(0, 40));
+  assert.equal(first.events.length, 0);
+  assert.deepEqual(readSse(first.rest + all.slice(40)).events, [e, { type: "end" }]);
+});
+
+test("etiketler yalnızca firmanın kendi sayfasındaki kanıta göre verilir", () => {
+  const e = { opened: true, ownSite: true, quote: "sea bass", roleWord: "importer", producesInTurkiye: false };
+  assert.equal(labelOf(e), "verified");
+  assert.equal(labelOf({ ...e, roleWord: null }), "likely");
+  assert.equal(labelOf({ ...e, producesInTurkiye: true }), "likely");
+  for (const x of [{ ...e, quote: null }, { ...e, ownSite: false }, { ...e, opened: false }]) assert.equal(labelOf(x), "candidate");
+  assert.ok(producesInTurkiye("We have our own fish farms in Turkey."));
+  assert.equal(producesInTurkiye("We import from Turkey."), false);
+  assert.equal(producesInTurkiye("Farm raised. Production method: farmed, origin Turkey"), false); // ürünün menşei
+  assert.equal(ownSite("https://www.deutschesee.de/x", "Deutsche See GmbH"), true);
+  assert.equal(ownSite("https://www.europages.de/deutsche-see", "Deutsche See GmbH"), false);
+  assert.equal(ownSite("https://www.food-directory.com/x", "Ocean Food GmbH"), false);
+});
+
+test("alıntı sayfada harfi harfine geçer", () => {
+  const { text } = page();
+  const quote = findQuote(text, TERMS["030284"])!;
+  assert.ok(text.includes(quote));
+  assert.match(quote, /sea bass/);
+  const long = `${"kelime ".repeat(60)}sea bass ${"kelime ".repeat(60)}`;
+  const cut = findQuote(long, ["sea bass"])!;
+  assert.ok(long.includes(cut) && cut.includes("sea bass") && cut.length <= 220);
+  assert.equal(findQuote(text, ["honey"]), null);
+  assert.equal(findQuote("https://firma.de/wolfsbarsch/\nWolfsbarsch", TERMS["030284"]), "Wolfsbarsch");
+  assert.equal(findQuote(`${"Uzun bir giriş cümlesi var. ".repeat(10)}We directly import sea bass. Son.`, ["sea bass"]), "We directly import sea bass.");
+});
+
+test("iletişim: yalnızca sayfadaki bölüm adresleri alınır, kişisel adres gösterilmez", () => {
+  const c = contactOf(page());
+  assert.deepEqual(c.emails, ["info@egebalik.com"]);
+  assert.equal(c.hidden, 1);
+  assert.deepEqual(c.phones, ["+49 40 1234567"]);
+  assert.equal(c.form, "https://www.egebalik.com/contact");
+  const links = contactOf(page(`<a href="/contact/join-our-team/">Contact</a><a href="/contact-us/">Get in touch</a><a href="tel:+13055130904">a</a><a href="tel:305-513-0904">b</a><a href="tel:+49222588304922258830">c</a>`));
+  assert.equal(links.form, "https://www.egebalik.com/contact-us/");
+  assert.deepEqual(links.phones, ["+13055130904"]);
+  assert.deepEqual(contactOf(page("<p>Bize ulaşın</p>")), { emails: [], phones: [], form: null, page: "https://www.egebalik.com/", hidden: 0 });
+});
+
+const row = (code: string, value: number, x: Partial<MarketRow> = {}): MarketRow => ({ code, currency: "€", value, change: null, annual: null, share: null, shareTR: null, priceTR: null, ...x });
+test("pazar seçimi: sterlin ve dolar AB sıralamasına girmez", () => {
+  const picks = chooseMarkets([row("GB", 900, { currency: "£" }), row("IT", 100), row("DE", 60, { annual: 12, shareTR: 8 }), row("FR", 50), row("MT", 1)]);
+  assert.deepEqual(picks.map((p) => p.code), ["DE", "IT", "FR"]);
+  assert.deepEqual(picks[0].reasons, ["size", "growing", "room"]);
+  assert.deepEqual(chooseMarkets([]), []);
+});
+
+test("mevsim: eksik ay sıfır sayılmaz, o yıl hesaba girmez", () => {
+  const year = (y: number, values: (number | null)[]) => ({ year: y, values, prices: values, provisional: false });
+  const m = (years: Monthly["years"]) => seasonOf({ source: "turkiye", currency: "€", valuation: "FOB", years, latest: null, partial: false, updated: null, fetched: "" });
+  const peak = [9, 9, 9, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  assert.deepEqual(m([year(2024, peak), year(2025, peak), year(2026, [1, null, ...peak.slice(2)])])?.years, [2024, 2025]);
+  assert.deepEqual(m([year(2024, peak), year(2025, peak)])?.months, [1, 2, 3]);
+  assert.equal(m([year(2025, peak)]), null);
+  assert.equal(m([year(2024, Array(12).fill(5)), year(2025, Array(12).fill(5))]), null);
+});
+
+test("arama: adresi arama sonucunda olmayan firma atılır", () => {
+  const list = acceptFound({ companies: [
+    { name: "Nordfisch", country: "de", url: "https://nordfisch.de/import/" }, { name: "Uydurma", country: "DE", url: "https://uydurma.de/" },
+    { name: "Nordfisch 2", country: "DE", url: "https://nordfisch.de/import" }, { name: "Başka ülke", country: "BR", url: "https://x.com/a" },
+    { name: "Fjord Import", country: "DE", url: "https://kompass.com/fjord" },
+  ] }, ["https://www.nordfisch.de/import", "https://x.com/a", "https://kompass.com/fjord"], ["DE"]);
+  assert.deepEqual(list.map((b) => [b.name, b.source.kind]), [["Nordfisch", "website"], ["Fjord Import", "external"]]);
+  assert.equal(list[0].countryKnown, false);
+  assert.deepEqual(acceptFound(null, [], ["DE"]), []);
+});
+
+const supplier = (code: string, value: number, price: number | null): Supplier => ({ code, value, tonnes: null, price, share: value, change: null, values: [], prices: [] });
+const market = (country: string): Market => ({
+  source: country === "GB" ? "hmrc" : country === "US" ? "census" : "eurostat", currency: country === "GB" ? "£" : country === "US" ? "$" : "€", description: "", year: 2025, value: 12_300_000, change: 4, price: 7.5, series: [],
+  suppliers: country === "NL" ? [supplier("GR", 90, 7)] : [supplier("GR", 78.8, 7), supplier("TR", 21.2, 6)], warnings: [], updated: null, latestMonth: null, fetched: "", mode: "sell", hs: "030284", country,
+  markets: { year: 2025, total: null, rows: [row("DE", 12_300_000, { shareTR: 21.2 }), row("NL", 9_000_000)], withoutData: [] }, sources: null, tariff: { date: "", name: null, text: null }, missing: [],
+});
+const deps = (x: Partial<Deps> = {}): Deps => ({
+  open: createReader(async (url) => (url.hostname.includes("deutschesee") ? { status: 200, headers: { "content-type": "text/html" }, body: Buffer.from("<p>Wolfsbarsch frisch vom Großhandel für die Gastronomie in ganz Deutschland</p><a href='mailto:info@deutschesee.de'>x</a>") } : { status: 403, headers: {}, body: Buffer.alloc(0) })),
+  products: noProducts, market: async (_, c) => market(c), monthly: async () => { throw new Error("yok"); }, ai: null, ...x,
+});
+const collect = async (work: (emit: (e: AgentEvent) => void) => Promise<void>) => { const list: AgentEvent[] = []; await work((e) => list.push(e)); return list; };
+const last = <T extends AgentEvent["type"]>(list: AgentEvent[], type: T) => list.filter((e) => e.type === type).at(-1) as Extract<AgentEvent, { type: T }>;
+
+test("anahtar yokken akış önizleme modunda altı adımı bitirir ve uydurma bilgi üretmez", async () => {
+  const one = await collect((emit) => analyseSite({ url: "", text: "taze levrek", lang: "tr" }, deps(), emit));
+  assert.deepEqual(one[0], { type: "mode", mode: "demo", reason: "noKey" });
+  assert.equal(last(one, "hs").options[0].hs, "030284");
+  assert.equal(last(one, "profile").profile.company, null);
+
+  const two = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps(), emit));
+  assert.deepEqual(two.filter((e) => e.type === "step" && e.status !== "active").map((e) => e.type === "step" && e.step), [2, 3, 4, 5, 6]);
+  assert.equal(two.at(-1)!.type, "end");
+  assert.ok(two.flatMap(sourcesOf).every(isSource));
+  const { picks } = last(two, "markets");
+  assert.deepEqual(picks.map((p) => [p.code, p.currency, p.shareTR]), [["DE", "€", 21.2], ["NL", "€", null], ["GB", "£", 21.2], ["US", "$", 21.2]]);
+  const { buyers } = last(two, "buyers");
+  assert.deepEqual(buyers.map((b) => b.name).sort(), BUYERS.filter((b) => b.hs.includes("030284")).map((b) => b.name).sort());
+  assert.equal(buyers[0].name, "Deutsche See GmbH");
+  assert.equal(buyers[0].label, "verified");
+  assert.deepEqual(buyers[0].contact?.emails, ["info@deutschesee.de"]);
+  assert.ok(buyers.slice(1).every((b) => b.label === "candidate" && b.quote === null && b.contact === null));
+  const { drafts } = last(two, "drafts");
+  assert.equal(drafts.length, 1); // kanıtlı firma varken aday firmaya taslak yazılmaz
+  assert.equal(drafts[0].lang, "de");
+  assert.match(drafts[0].body, /Wolfsbarsch frisch vom Großhandel[\s\S]*12,3 Mio\. €; 21,2 % davon/);
+});
+
+test("pilot listede olmayan üründe firma ve taslak uydurulmaz", async () => {
+  const list = await collect((emit) => research({ hs: "870830", company: "", lang: "tr" }, deps(), emit));
+  assert.deepEqual(last(list, "buyers").buyers, []);
+  assert.equal(list.some((e) => e.type === "drafts"), false);
+  assert.equal(last(list, "step").status, "empty");
+});
+
+test("veri kaynağı cevap vermezse araştırma durur ve nedeni yazılır", async () => {
+  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ market: async () => { throw new SourceError("busy", "eurostat", "x"); } }), emit));
+  assert.equal(last(list, "error").code, "markets");
+  assert.equal(list.some((e) => e.type === "markets"), false);
+});
+
+test("yapay zekâ servisi hata verirse aynı akış önizleme modunda tamamlanır", async () => {
+  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai: async () => { throw new ClaudeError("keyRefused", "HTTP 401"); } }), emit));
+  assert.deepEqual(list.filter((e) => e.type === "mode"), [{ type: "mode", mode: "ai" }, { type: "mode", mode: "demo", reason: "keyRefused" }]);
+  assert.equal(last(list, "drafts").drafts[0].by, "template");
+});
+
+test("yapay zekânın verdiği kod katalogda, alıntı sitede yoksa kullanılmaz", async () => {
+  const ai: Deps["ai"] = async () => ({ found: [], queries: [], data: { company: "Uydurma AŞ", summary: "Balık ihraç eder.", products: [
+    { name: "Levrek", quote: "dondurulmuş levrek", hs: ["999999", "030384"] }, { name: "Bal", quote: "süzme bal satarız", hs: ["040900"] },
+  ] } });
+  const list = await collect((emit) => analyseSite({ url: "", text: "Biz dondurulmuş levrek satarız", lang: "tr" }, deps({ ai }), emit));
+  assert.deepEqual(last(list, "hs").options.map((o) => o.hs), ["030384"]);
+  assert.equal(last(list, "profile").profile.company, null);
+  assert.equal(last(list, "profile").profile.source.kind, "inference");
+});
+
+const buyer: BuyerFinding = { id: "p0", name: "Nordfisch", country: "FR", countryKnown: true, url: "https://nordfisch.fr/bar", from: "pilot", label: "verified", note: null, quote: "Bar entier 400/600 g", roleWord: "importateur", producesInTurkiye: false, opened: true, contact: null, source: { kind: "website", label: "nordfisch.fr", url: "https://nordfisch.fr/bar" } };
+const facts: DraftFacts = { hs: "030284", product: { tr: "Levrek", en: "Sea bass, fresh or chilled" }, company: "Ege", buyer, market: null };
+test("taslak: verilmeyen rakam, adres veya e-posta içeren metin reddedilir", () => {
+  const given = `${buyer.quote} €12.3 million 2025`;
+  assert.ok(draftIsClean("„Bar entier 400/600 g“ (https://nordfisch.fr/bar). 12,3 millions en 2025, HS 0302.84.", facts, given));
+  for (const bad of ["Nous livrons 500 tonnes.", "https://baska.com", "ali@ege.com"]) assert.equal(draftIsClean(bad, facts, given), false);
+});
+test("taslak şablonu: bilinmeyen pazar verisi ve firma adı uydurulmaz", () => {
+  const d = templateDraft({ ...facts, company: null });
+  assert.equal(d.lang, "en");
+  assert.match(d.body, /\[Your company\]/);
+  assert.match(d.body, /“Bar entier 400\/600 g” \(https:\/\/nordfisch\.fr\/bar\)/);
+  assert.doesNotMatch(d.body, /According to|null|undefined|NaN/);
+  assert.equal(marketSentence({ ...facts, market: { code: "FR", year: 2025, currency: "€", data: "eurostat", value: 30_000, change: null, annual: null, shareTR: null, rankTR: null, priceTR: null, price: null, reasons: [], source: buyer.source } }, "en"), "");
+});
+
+test("Claude istemcisi: anahtar yalnızca başlıkta gider, hatada yazılmaz; duraklayan arama sürdürülür", async () => {
+  const before = [globalThis.fetch, process.env.ANTHROPIC_API_KEY] as const;
+  process.env.ANTHROPIC_API_KEY = "gizli-deneme";
+  const sent: { headers: Record<string, string>; body: string }[] = [];
+  const replies = [
+    { stop_reason: "pause_turn", content: [{ type: "server_tool_use", name: "web_search", input: { query: "Wolfsbarsch Importeur" } }, { type: "web_search_tool_result", content: [{ type: "web_search_result", url: "https://a.de/" }] }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "arama notu" }, { type: "text", text: "{\"a\":1}" }] },
+  ];
+  try {
+    globalThis.fetch = (async (_: string, init: { headers: Record<string, string>; body: string }) => { sent.push(init); return Response.json(replies[sent.length - 1]); }) as never;
+    assert.deepEqual(await askClaude({ system: "s", user: "u", schema: {}, searches: 2 }), { data: { a: 1 }, found: ["https://a.de/"], queries: ["Wolfsbarsch Importeur"] });
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].headers["x-api-key"], "gizli-deneme");
+    assert.ok(sent.every((s) => !s.body.includes("gizli-deneme")));
+    assert.equal(JSON.parse(sent[1].body).messages.at(-1).role, "assistant");
+    globalThis.fetch = (async () => new Response("gizli-deneme", { status: 401 })) as never;
+    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: ClaudeError) => e.kind === "keyRefused" && !String(e).includes("gizli"));
+    globalThis.fetch = (async () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })) as never;
+    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: ClaudeError) => e.kind === "failed");
+  } finally {
+    globalThis.fetch = before[0];
+    if (before[1] === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before[1];
+  }
+});

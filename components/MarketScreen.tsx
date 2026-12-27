@@ -6,10 +6,11 @@ import { excludesFillet, formsOf, matchesOfficial } from "@/lib/hs";
 import { formatters, TEXT, type Lang } from "@/lib/i18n";
 import { PRODUCTS, shortName, type Product } from "@/lib/products";
 import type { Market, Mode, Tariff } from "@/lib/types";
+import AiResearchPanel, { type Job } from "./AiResearchPanel";
 import Results from "./Results";
 import SourceBadge from "./SourceBadge";
 import ThemeToggle from "./ThemeToggle";
-import Toolbar from "./Toolbar";
+import Toolbar, { type Tab } from "./Toolbar";
 
 export type Search = { hs: string; country: string; mode: Mode; name?: Product };
 const START: Search = { hs: "030284", country: "DE", mode: "sell" };
@@ -51,6 +52,9 @@ export default function MarketScreen() {
   const [error, setError] = useState<string | null>(null);
   const [tariff, setTariff] = useState<Tariff | null>(null); // kaynakta veri olmasa da gelir
   const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<Tab>("product");
+  const [job, setJob] = useState<Job | null>(null); // başlatılan son araştırma
+  const [busy, setBusy] = useState(false);
   const result = useRef<HTMLElement>(null);
   const t = TEXT[lang];
   const f = formatters(lang);
@@ -159,8 +163,14 @@ export default function MarketScreen() {
           ))}
         </main>
       ) : (
+          <Toolbar t={t} lang={lang} search={search} title={title} onChange={change} onShow={show} tab={tab} onTab={setTab} busy={busy} onResearch={(url, text) => setJob({ id: (job?.id ?? 0) + 1, url, text })} />
+      )}
+      {/* Sekme veya görünüm değişince araştırma sürsün ve bulgular kaybolmasın diye panel kaldırılmaz, gizlenir. */}
+      <main className="wrap" hidden={view !== "analysis" || tab !== "url"}>
+        <AiResearchPanel lang={lang} job={job} onBusy={setBusy} onOpen={(code, c, name) => { setTab("product"); change({ hs: code, country: c, mode: "sell", name }); window.scrollTo({ top: 0 }); }} />
+      </main>
+      {view === "analysis" && tab === "product" && (
         <>
-          <Toolbar t={t} lang={lang} search={search} title={title} onChange={change} onShow={show} />
           <main className="wrap" ref={result}>
             <div className="title">
               <div className="title-row">

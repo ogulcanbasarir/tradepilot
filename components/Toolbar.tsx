@@ -14,8 +14,13 @@ type Props = {
   title: string;
   onChange: (next: Partial<Search>) => void;
   onShow: () => void; // sonuçlara kaydırır
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  busy: boolean; // araştırma sürüyor
+  onResearch: (url: string, text: string) => void;
 };
 const TABS = ["url", "product"] as const;
+export type Tab = (typeof TABS)[number];
 const EXAMPLES: { hs: string; tr: string; en: string }[] = [
   { hs: "030284", tr: "Taze levrek", en: "Fresh sea bass" },
   { hs: "030384", tr: "Dondurulmuş levrek", en: "Frozen sea bass" },
@@ -28,11 +33,11 @@ function Forms({ t, product }: { t: Text; product: Product }) {
   return forms.length > 0 && <span className="tags">{forms.map((x) => <span key={x} className={`tag ${x}`}>{t.form[x]}</span>)}</span>;
 }
 
-export default function Toolbar({ t, lang, search, title, onChange, onShow }: Props) {
+export default function Toolbar({ t, lang, search, title, onChange, onShow, tab, onTab, busy, onResearch }: Props) {
   const h = t.hero;
-  const [tab, setTab] = useState<(typeof TABS)[number]>("product");
   const [site, setSite] = useState("");
-  const [asked, setAsked] = useState<"" | "empty" | "soon">(""); // web sitesi sekmesinde düğmeye basıldı
+  const [selling, setSelling] = useState("");
+  const [empty, setEmpty] = useState(false); // iki alan da boşken düğmeye basıldı
   const [sector, setSector] = useState<Sector | "">("");
   const [typed, setTyped] = useState<string | null>(null); // null: liste kapalı
   const input = useRef<HTMLInputElement>(null);
@@ -76,7 +81,7 @@ export default function Toolbar({ t, lang, search, title, onChange, onShow }: Pr
     else if (text.length >= 2 && list[0]) pick(list[0].hs, list[0]);
     else input.current?.focus();
   };
-  const choose = (next: (typeof TABS)[number]) => { setTab(next); setTyped(null); setAsked(""); };
+  const choose = (next: Tab) => { onTab(next); setTyped(null); setEmpty(false); };
   const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -95,25 +100,30 @@ export default function Toolbar({ t, lang, search, title, onChange, onShow }: Pr
             <div className="tabs" role="tablist" aria-label={h.tabs}>
               {TABS.map((x) => (
                 <button key={x} id={`tab-${x}`} role="tab" aria-selected={tab === x} aria-controls="entry" tabIndex={tab === x ? 0 : -1} onClick={() => choose(x)} onKeyDown={arrows}>
-                  {h.tab[x]}{x === "url" && <small>{h.soon}</small>}
+                  {h.tab[x]}
                 </button>
               ))}
             </div>
-            <div className="segmented" role="group" aria-label={t.direction}>
+            {/* Araştırma ihracatçı içindir, alım seçeneği yoktur. */}
+            {tab === "product" && <div className="segmented" role="group" aria-label={t.direction}>
               {(["sell", "buy"] as const).map((m) => (
                 <button key={m} aria-pressed={search.mode === m} onClick={() => search.mode !== m && onChange({ mode: m })}>{t[m]}</button>
               ))}
-            </div>
+            </div>}
           </div>
 
           <div id="entry" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {tab === "url" ? (
-              <form className="entry entry-url" noValidate onSubmit={(e) => { e.preventDefault(); setAsked(site.trim() ? "soon" : "empty"); }}>
+              <form className="entry entry-url" noValidate onSubmit={(e) => { e.preventDefault(); if (site.trim() || selling.trim()) onResearch(site.trim(), selling.trim()); else setEmpty(true); }}>
                 <div>
                   <label htmlFor="site">{h.site}</label>
-                  <input id="site" type="url" inputMode="url" autoComplete="url" placeholder="www.firmaadi.com" value={site} onChange={(e) => { setSite(e.target.value); setAsked(""); }} />
+                  <input id="site" type="url" inputMode="url" autoComplete="url" maxLength={500} placeholder="www.firmaadi.com" value={site} onChange={(e) => { setSite(e.target.value); setEmpty(false); }} />
                 </div>
-                <button className="btn primary" type="submit">{h.find}</button>
+                <div>
+                  <label htmlFor="selling">{h.selling}</label>
+                  <input id="selling" autoComplete="off" maxLength={2000} placeholder={h.sellingHint} value={selling} onChange={(e) => { setSelling(e.target.value); setEmpty(false); }} />
+                </div>
+                <button className="btn primary" type="submit" disabled={busy}>{busy ? h.working : h.find}</button>
               </form>
             ) : (
               <div className="entry">
@@ -172,13 +182,7 @@ export default function Toolbar({ t, lang, search, title, onChange, onShow }: Pr
                 <button id="show" className="btn primary" onMouseDown={(e) => e.preventDefault()} onClick={submit} onBlur={(e) => e.relatedTarget !== input.current && setTyped(null)}>{h.show}</button>
               </div>
             )}
-            {/* Web sitesi analizi henüz yok: adres hiçbir yere gönderilmez, kullanıcı ürün aramasına yönlendirilir. */}
-            {tab === "url" && (
-              <div className="notice-line" role="status">
-                {asked === "empty" && <p>{h.siteEmpty}</p>}
-                {asked === "soon" && <p>{h.siteSoon} <button className="link" onClick={() => { choose("product"); setTimeout(() => input.current?.focus()); }}>{h.goProduct}</button></p>}
-              </div>
-            )}
+            {tab === "url" && <div className="notice-line" role="status">{empty && <p>{h.siteEmpty}</p>}</div>}
           </div>
         </div>
 

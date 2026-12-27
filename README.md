@@ -16,6 +16,10 @@ npm run dev
 Sonra tarayıcıda http://localhost:3000 adresini aç. Durdurmak için Komut İstemi'nde Ctrl + C.
 `npm install` yalnızca ilk seferde ve yeni paket eklendiğinde gerekir.
 
+## Araştırma ajanı
+
+"Web siteni analiz et" sekmesi altı adımda çalışır (`lib/ai`). Yapay zekâ için `.env.local` dosyasına `ANTHROPIC_API_KEY=` satırı eklenir ve uygulama yeniden başlatılır. Anahtar yalnızca sunucuda kalır. Anahtar yoksa önizleme modu açılır: site okuma, ticaret verisi ve sayfa kontrolü çalışır, firmalar pilot listeden gelir. Model `ANTHROPIC_MODEL` ile değiştirilebilir. Ajan e-posta göndermez ve UN Comtrade verisi kullanmaz.
+
 ## Test
 
 Bir değişiklikten sonra `npm test` ile hesapların ve veri kontrollerinin bozulmadığını doğrula. Node.js 22.15 veya üstü gerekir.
