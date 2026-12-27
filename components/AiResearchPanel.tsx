@@ -6,6 +6,7 @@ import { STEPS, readSse, type AgentEvent, type BuyerFinding, type DemoReason, ty
 import { CHECKED } from "@/lib/buyers";
 import { CENSUS_NOTICE, formatters, TEXT, type Lang } from "@/lib/i18n";
 import type { Product } from "@/lib/products";
+import { PROVIDER_NAME, type ProviderId } from "@/lib/ai/provider";
 import SourceBadge from "./SourceBadge";
 
 export type Job = { id: number; url: string; text: string };
@@ -13,18 +14,18 @@ type Status = "wait" | "active" | "done" | "empty";
 type Log = { step: Step; code: LogCode; name?: string; n?: number };
 type State = {
   phase: "idle" | "reading" | "confirm" | "running" | "done";
-  mode: "ai" | "demo" | null; reason: DemoReason | null;
+  mode: "ai" | "demo" | null; reason: DemoReason | null; status: number | null; provider: ProviderId | null;
   steps: Record<Step, Status>; logs: Log[];
   profile: Profile | null; options: HsOption[]; needText: string | null;
   hs: string | null; picks: MarketPick[] | null; season: Season | null; buyers: BuyerFinding[] | null; drafts: Draft[];
   error: string | null;
 };
 const WAITING = Object.fromEntries(STEPS.map((s) => [s, "wait"])) as Record<Step, Status>;
-const EMPTY: State = { phase: "idle", mode: null, reason: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
+const EMPTY: State = { phase: "idle", mode: null, reason: null, status: null, provider: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
 
 function apply(s: State, e: AgentEvent): State {
   switch (e.type) {
-    case "mode": return { ...s, mode: e.mode, reason: e.reason ?? null };
+    case "mode": return e.mode === "ai" ? { ...s, mode: "ai", provider: e.provider, reason: null, status: null } : { ...s, mode: "demo", provider: null, reason: e.reason, status: e.status ?? null };
     case "step": return { ...s, steps: { ...s.steps, [e.step]: e.status } };
     case "log": return { ...s, logs: [...s.logs, e] };
     case "profile": return { ...s, profile: e.profile };
@@ -163,7 +164,8 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
       <div className="found" aria-busy={busy}>
         <p className="sr-only" role="status">{busy ? a.steps[STEPS.find((k) => s.steps[k] === "active") ?? 1].name : s.phase === "done" ? a.finished : ""}</p>
         {s.phase === "idle" && !s.error && <section className="card"><h2>{a.introTitle}</h2><p>{a.intro}</p><ul className="rules">{a.introRules.map((r) => <li key={r}>{r}</li>)}</ul></section>}
-        {s.mode === "demo" && <section className="card preview" role="note"><h2>{a.demoTitle[s.reason ?? "noKey"]}</h2><p>{a.demo}</p></section>}
+        {s.provider && <section className="card" role="note"><h2>{a.aiTitle(PROVIDER_NAME[s.provider])}</h2><p>{a.ai[s.provider]}</p></section>}
+        {s.mode === "demo" && <section className="card preview" role="note"><h2>{a.demoTitle[s.reason ?? "noKey"]}</h2><p>{a.demo}{s.status !== null && ` (HTTP ${s.status})`}</p></section>}
         {s.error && <section className="card message" role="alert"><p>{a.errors[s.error] ?? a.errors.app}</p>{s.hs && <button className="btn" onClick={go}>{t.retry}</button>}</section>}
 
         {s.profile && (
@@ -213,7 +215,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
         {s.buyers && (
           <section className="card">
             <div className="section-head"><h2>{a.buyersTitle}</h2></div>
-            {s.buyers.length ? <p className="muted">{a.buyersNote}</p> : <p>{s.mode === "demo" ? a.noPilot : a.noBuyers}</p>}
+            {s.buyers.length ? <p className="muted">{a.buyersNote}</p> : <p>{s.mode === "demo" || s.logs.some((l) => l.code === "searchOff" || l.code === "searchFailed") ? a.noPilot : a.noBuyers}</p>}
             {s.buyers.length > 0 && <details><summary>{a.labelsTitle}</summary><ul className="rules">{(["verified", "likely", "candidate"] as const).map((l) => <li key={l}><b>{a.label[l].name}:</b> {a.label[l].about}</li>)}</ul></details>}
             <ul className="firms">
               {s.buyers.map((b) => (
@@ -268,7 +270,7 @@ function DraftCard({ draft, lang, from }: { draft: Draft; lang: Lang; from: (s: 
   return (
     <article className="draft">
       <div className="section-head">
-        <h3>{draft.name} <small>{new Intl.DisplayNames([lang], { type: "language" }).of(draft.lang)} · {draft.by === "ai" ? a.byAi : a.byTemplate}</small></h3>
+        <h3>{draft.name} <small>{new Intl.DisplayNames([lang], { type: "language" }).of(draft.lang)} · {draft.by === "template" ? a.byTemplate : a.byAi(PROVIDER_NAME[draft.by])}</small></h3>
         <button className="btn" onClick={copy} aria-live="polite">{copied === "ok" ? t.copied : copied === "fail" ? t.copyFailed : a.copy}</button>
       </div>
       <label htmlFor={`s-${draft.buyer}`}>{a.subject}</label>

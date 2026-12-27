@@ -18,7 +18,12 @@ Sonra tarayıcıda http://localhost:3000 adresini aç. Durdurmak için Komut İs
 
 ## Araştırma ajanı
 
-"Web siteni analiz et" sekmesi altı adımda çalışır (`lib/ai`). Yapay zekâ için `.env.local` dosyasına `ANTHROPIC_API_KEY=` satırı eklenir ve uygulama yeniden başlatılır. Anahtar yalnızca sunucuda kalır. Anahtar yoksa önizleme modu açılır: site okuma, ticaret verisi ve sayfa kontrolü çalışır, firmalar pilot listeden gelir. Model `ANTHROPIC_MODEL` ile değiştirilebilir. Ajan e-posta göndermez ve UN Comtrade verisi kullanmaz.
+"Web siteni analiz et" sekmesi altı adımda çalışır (`lib/ai`). Yapay zekâ için `.env.local` dosyasına `GEMINI_API_KEY=` veya `ANTHROPIC_API_KEY=` satırı eklenir ve uygulama yeniden başlatılır. İkisi de varsa Gemini kullanılır, hiçbiri yoksa önizleme modu açılır. Anahtarlar yalnızca sunucuda kalır. Modeller `GEMINI_MODEL` ve `ANTHROPIC_MODEL` ile değiştirilebilir.
+
+- Gemini: site analizi, HS6 önerisi ve e-posta taslağı. Firma araması yapmaz, pilot liste kullanılır; nedeni `lib/ai/gemini.ts` başında yazar. Ücretsiz katmanda Google gönderilen metni kullanabilir. AB, Birleşik Krallık ve İsviçre'deki kullanıcılara açılırken ücretli katman şarttır.
+- Claude: bunlara ek olarak web'de firma arar.
+
+Ajan e-posta göndermez ve UN Comtrade verisi kullanmaz.
 
 ## Test
 

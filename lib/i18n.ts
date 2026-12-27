@@ -1,5 +1,6 @@
 // Ekrandaki bütün yazılar. Bir yazıyı değiştirmek için iki dilde de burayı düzenle.
 import type { DemoReason, Label, LogCode, Reason, Step } from "./ai/events";
+import type { ProviderId } from "./ai/provider";
 import type { SourceKind } from "./badges";
 import type { Region } from "./buyers";
 import type { Form } from "./hs";
@@ -226,7 +227,12 @@ const tr = {
     newTab: "yeni sekmede açılır",
     introTitle: "Web siteni yaz, uygun pazarları ve olası alıcıları araştıralım",
     intro: "Siten yoksa veya açılmıyorsa ne sattığını yazman yeterli. Her bulgunun yanında kaynağı ve bağlantısı yer alır.",
-    introRules: ["Bulunamayan bilgi tahmin edilmez, \"Doğrulanmadı\" yazar.", "Hiçbir firmaya e-posta gönderilmez.", "Yazdığın adres ve metin veritabanına kaydedilmez. Yapay zekâ bağlıysa site metni Claude API'ye gönderilir."],
+    introRules: ["Bulunamayan bilgi tahmin edilmez, \"Doğrulanmadı\" yazar.", "Hiçbir firmaya e-posta gönderilmez.", "Yazdığın adres ve metin veritabanına kaydedilmez. Yapay zekâ bağlıysa metin, e-posta ve telefonlar çıkarılarak o servise (Gemini veya Claude) gönderilir. Gemini'nin ücretsiz katmanında Google bu metni ürünlerini geliştirmek için kullanabilir; gizli bilgi yazma."],
+    aiTitle: (n: string) => `Yapay zekâ açık: ${n}`,
+    ai: {
+      gemini: "Gemini siteni yorumlar, ürün kodu önerir ve e-posta taslağını yazar. Yeni firma aramaz: Google'ın şartları arama sonuçlarındaki sayfaların programla açılmasına izin vermiyor. Firmalar 13 kayıtlık pilot listeden gelir.",
+      claude: "Claude siteni yorumlar, ürün kodu önerir, web'de firma arar ve e-posta taslağını yazar.",
+    } as Record<ProviderId, string>,
     demoTitle: {
       noKey: "Demo / Önizleme modu (API anahtarı bağlı değil)",
       keyRefused: "Demo / Önizleme modu (API anahtarı kabul edilmedi)",
@@ -281,7 +287,7 @@ const tr = {
     season: (months: string, years: string) => `Türkiye'nin bu üründeki ihracatı ${years} yıllarında en çok şu aylarda yoğunlaştı: ${months}.`,
     buyersTitle: "Olası alıcılar",
     buyersNote: "Liste bütün pazarı kapsamaz. Etiketler yalnızca firmanın sitesinde ne yazdığını gösterir; aktif alım yaptığı veya güvenilir olduğu anlamına gelmez. Ürünün taze mi dondurulmuş mu olduğunu firmanın sayfasından kontrol et.",
-    noPilot: "Bu ürün için pilot firma kaydı yok ve önizleme modunda yeni firma aranmaz. Uydurma firma göstermiyoruz.",
+    noPilot: "Bu ürün için pilot firma kaydı yok ve şu an yeni firma aranamıyor. Uydurma firma göstermiyoruz.",
     noBuyers: "Kendi sitesi bulunan uygun bir firma çıkmadı. Uydurma firma göstermiyoruz.",
     labelsTitle: "Etiketler ne anlama geliyor?",
     label: {
@@ -308,7 +314,7 @@ const tr = {
     copy: "Kopyala",
     subject: "Konu",
     body: "Metin",
-    byAi: "Claude yazdı",
+    byAi: (n: string) => `${n} yazdı`,
     byTemplate: "hazır şablon",
     uses: "Dayandığı kaynaklar:",
     log: {
@@ -329,6 +335,8 @@ const tr = {
       query: (s) => `Arandı: ${s}`,
       found: (_, n) => `Aramada ${n} yeni aday bulundu.`,
       dropped: (_, n) => `Adresi arama sonucunda doğrulanmayan ${n} firma elendi.`,
+      searchOff: () => "Bu sağlayıcıyla web araması yapılmaz, pilot liste kullanıldı.",
+      searchFailed: () => "Web araması yapılamadı, pilot liste kullanıldı.",
       openFailed: (s) => `${s}: sayfa açılamadı.`,
       evidence: (s) => `${s}: kanıt bulundu.`,
       noEvidence: (s) => `${s}: kanıt bulunamadı.`,
@@ -336,7 +344,7 @@ const tr = {
       contactNone: () => "Sitelerde iletişim bilgisi bulunamadı.",
       noPeople: (_, n) => `Kişisel görünen ${n} adres gösterilmedi.`,
       draftReady: (_, n) => `${n} taslak hazır.`,
-      draftRejected: (s) => `${s}: yapay zekâ taslağı verilmeyen bir bilgi içerdiği için şablon kullanıldı.`,
+      draftRejected: (s) => `${s}: yapay zekâ taslağı kurala uymadığı için (verilmeyen bir bilgi içeriyor olabilir) şablon kullanıldı.`,
       draftNone: () => "Firma bulunmadığı için taslak yazılmadı.",
     } as Record<LogCode, (name: string, n: number) => string>,
   },
@@ -638,7 +646,12 @@ const en: typeof tr = {
     newTab: "opens in a new tab",
     introTitle: "Enter your website and we will research markets and possible buyers",
     intro: "If you have no website or it does not open, just write what you sell. Every finding shows its source and link.",
-    introRules: ["Missing information is never guessed; it says \"Not verified\".", "No e-mail is sent to any company.", "The address and text you enter are not stored in a database. If AI is connected, the website text is sent to the Claude API."],
+    introRules: ["Missing information is never guessed; it says \"Not verified\".", "No e-mail is sent to any company.", "The address and text you enter are not stored in a database. If AI is connected, the text is sent to that service (Gemini or Claude) with e-mail addresses and phone numbers removed. On the free Gemini tier Google may use this text to improve its products, so do not enter confidential information."],
+    aiTitle: (n) => `AI is on: ${n}`,
+    ai: {
+      gemini: "Gemini interprets your website, suggests product codes and writes the e-mail draft. It does not search for new companies: Google's terms do not allow pages from its search results to be opened by software. Companies come from a pilot list of 13 records.",
+      claude: "Claude interprets your website, suggests product codes, searches the web for companies and writes the e-mail draft.",
+    },
     demoTitle: {
       noKey: "Demo / Preview mode (no API key connected)",
       keyRefused: "Demo / Preview mode (the API key was not accepted)",
@@ -693,7 +706,7 @@ const en: typeof tr = {
     season: (months, years) => `In ${years}, Türkiye's exports of this product were highest in these months: ${months}.`,
     buyersTitle: "Possible buyers",
     buyersNote: "The list does not cover the whole market. Labels only show what the company's website says; they do not mean the company is actively buying or is reliable. Check on the company's page whether the product is fresh or frozen.",
-    noPilot: "There is no pilot company for this product, and preview mode does not search for new ones. We do not show made-up companies.",
+    noPilot: "There is no pilot company for this product, and new ones cannot be searched for right now. We do not show made-up companies.",
     noBuyers: "No suitable company with its own website was found. We do not show made-up companies.",
     labelsTitle: "What do the labels mean?",
     label: {
@@ -720,7 +733,7 @@ const en: typeof tr = {
     copy: "Copy",
     subject: "Subject",
     body: "Text",
-    byAi: "written by Claude",
+    byAi: (n) => `written by ${n}`,
     byTemplate: "fixed template",
     uses: "Based on:",
     log: {
@@ -741,6 +754,8 @@ const en: typeof tr = {
       query: (s) => `Searched: ${s}`,
       found: (_, n) => `New candidates found: ${n}.`,
       dropped: (_, n) => `Companies removed because their address was not in the search results: ${n}.`,
+      searchOff: () => "This provider is not used for web search; the pilot list was used.",
+      searchFailed: () => "Web search was not possible; the pilot list was used.",
       openFailed: (s) => `${s}: page did not open.`,
       evidence: (s) => `${s}: evidence found.`,
       noEvidence: (s) => `${s}: no evidence found.`,
@@ -748,7 +763,7 @@ const en: typeof tr = {
       contactNone: () => "No contact details were found on the websites.",
       noPeople: (_, n) => `Personal-looking addresses not shown: ${n}.`,
       draftReady: (_, n) => `Drafts ready: ${n}.`,
-      draftRejected: (s) => `${s}: the AI draft contained information we did not provide, so the template was used.`,
+      draftRejected: (s) => `${s}: the AI draft broke our rules (it may contain information we did not provide), so the template was used.`,
       draftNone: () => "No draft was written because no company was found.",
     },
   },

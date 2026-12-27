@@ -2,6 +2,7 @@
 import type { SourceKind } from "../badges";
 import type { Lang } from "../i18n";
 import type { Currency, SourceId } from "../types";
+import type { AiErrorKind, ProviderId } from "./provider";
 
 export const STEPS = [1, 2, 3, 4, 5, 6] as const;
 export type Step = (typeof STEPS)[number];
@@ -30,19 +31,20 @@ export type BuyerFinding = {
   quote: string | null; roleWord: string | null; producesInTurkiye: boolean;
   opened: boolean; contact: Contact | null; source: Source;
 };
-export type Draft = { buyer: string; name: string; lang: string; subject: string; body: string; by: "template" | "ai"; sources: Source[] };
+export type Draft = { buyer: string; name: string; lang: string; subject: string; body: string; by: "template" | ProviderId; sources: Source[] };
 
 export type LogCode =
   | "siteRead" | "siteBlocked" | "siteEmpty" | "siteInvalid" | "siteRefused" | "textUsed" | "hsFound" | "hsNone"
   | "marketsRead" | "marketsFailed" | "usFailed" | "season"
-  | "pilotUsed" | "pilotNone" | "query" | "found" | "dropped"
+  | "pilotUsed" | "pilotNone" | "query" | "found" | "dropped" | "searchOff" | "searchFailed"
   | "openFailed" | "evidence" | "noEvidence"
   | "contactFound" | "contactNone" | "noPeople"
   | "draftReady" | "draftRejected" | "draftNone";
-export type DemoReason = "noKey" | "keyRefused" | "busy" | "failed";
+export type DemoReason = "noKey" | AiErrorKind;
 
 export type AgentEvent =
-  | { type: "mode"; mode: "ai" | "demo"; reason?: DemoReason }
+  | { type: "mode"; mode: "ai"; provider: ProviderId }
+  | { type: "mode"; mode: "demo"; reason: DemoReason; status?: number }
   | { type: "step"; step: Step; status: "active" | "done" | "empty" }
   | { type: "log"; step: Step; code: LogCode; name?: string; n?: number }
   | { type: "profile"; profile: Profile }

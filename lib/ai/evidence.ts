@@ -35,25 +35,27 @@ const ROLES = [
 ];
 
 // Kelime başından aranır; kısa kelimeler tam eşleşmelidir ("bal" kelimesi "balık" içinde sayılmaz).
-const wordOf = (term: string) => new RegExp(`(?<![\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${term.length < 5 ? "(?![\\p{L}\\p{N}])" : ""}`, "giu");
-export const countOf = (text: string, terms: string[]): number => terms.reduce((n, t) => n + (text.match(wordOf(t))?.length ?? 0), 0);
+// Türkçe büyük harflerde ("ÇİPURA", "ALABALIK") i harfleri eşleşsin diye iki taraf da aynı harfe çevrilir; metnin uzunluğu değişmez.
+const same = (s: string) => s.replace(/[İIı]/g, "i");
+const wordOf = (term: string) => new RegExp(`(?<![\\p{L}\\p{N}])${same(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}${term.length < 5 ? "(?![\\p{L}\\p{N}])" : ""}`, "giu");
+export const countOf = (text: string, terms: string[]): number => terms.reduce((n, t) => n + (same(text).match(wordOf(t))?.length ?? 0), 0);
 
 // Alıntı sayfadan harfi harfine kesilir, düzeltilmez ve çevrilmez. Adres satırı kanıt sayılmaz.
 const LONGEST = 220;
 export function findQuote(text: string, terms: string[]): string | null {
-  const has = (l: string) => terms.some((t) => wordOf(t).test(l));
+  const has = (l: string) => terms.some((t) => wordOf(t).test(same(l)));
   const lines = text.split("\n").map((l) => l.trim().replace(/^["“„](.*)["”“]$/, "$1")).filter((l) => !/https?:\/\/|www\./i.test(l) && has(l));
   // Uzun paragrafta yalnızca ürünün geçtiği cümle alınır.
   const parts = lines.flatMap((l) => (l.length <= LONGEST ? [l] : l.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter(has)));
   // Tek kelimelik menü yazısı yerine cümle gibi bir satır tercih edilir.
   const line = parts.find((l) => l.length >= 40 && l.length <= LONGEST) ?? [...parts].sort((a, b) => b.length - a.length)[0];
   if (!line || line.length <= LONGEST) return line ?? null;
-  const at = Math.min(...terms.map((t) => line.search(wordOf(t))).filter((i) => i >= 0));
+  const at = Math.min(...terms.map((t) => same(line).search(wordOf(t))).filter((i) => i >= 0));
   const start = at <= 70 ? 0 : line.indexOf(" ", at - 70) + 1;
   const end = start + LONGEST >= line.length ? line.length : line.lastIndexOf(" ", start + LONGEST);
   return line.slice(start, end).trim();
 }
-export const findRole = (text: string): string | null => { for (const r of ROLES) { const m = text.match(wordOf(r)); if (m) return m[0]; } return null; };
+export const findRole = (text: string): string | null => { for (const r of ROLES) { const m = wordOf(r).exec(same(text)); if (m) return text.slice(m.index, m.index + m[0].length); } return null; };
 // Kendi üretimi Türkiye'de olan firma alıcıdan çok rakip veya ortak olabilir. Ürünün menşeinin Türkiye olması buna girmez;
 // bu yüzden "bizim" veya "kendi" anlamında bir kelime aranır.
 export const producesInTurkiye = (text: string): boolean =>
@@ -88,3 +90,11 @@ const NOT_CONTACT = /career|jobs?\b|karriere|kariyer|join-|team|sprechstunde|dat
 const CONTACT = /contact|kontakt|contatt|iletisim|iletişim|get-in-touch/i;
 const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 export const sameSite = (a: string, b: string): boolean => siteOf(a) === siteOf(b);
+
+// Yapay zekânın önerdiği kod, resmî tanımda ürünün asıl adı geçiyorsa kabul edilir: "sea bream" için somon kodu elenir.
+const VAGUE = /^(fresh|frozen|chilled|dried|smoked|live|raw|whole|natural|organic|premium|processed|turkish|mediterranean|product|food|fish|seafood|fillet|item|good|other|and|with|for|the)$/;
+const stems = (s: string) => (s.toLowerCase().match(/[a-z]+/g) ?? []).map((w) => (w.length > 4 ? w.replace(/(?<=ss|x|ch|sh)es$|(?<!s)s$/, "") : w)).filter((w) => w.length >= 3 && !VAGUE.test(w));
+export function codeFits(english: string, official: string): boolean {
+  const words = stems(english), known = new Set(stems(official));
+  return words.length > 0 && known.has(words.at(-1)!) && words.filter((w) => known.has(w)).length * 2 >= words.length;
+}

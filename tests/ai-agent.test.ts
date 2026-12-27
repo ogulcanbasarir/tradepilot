@@ -3,11 +3,13 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { acceptFound, analyseSite, chooseMarkets, companyOf, matchHs, research, seasonOf, type Deps } from "../lib/ai/agent";
-import { askClaude, ClaudeError } from "../lib/ai/claude";
+import { acceptFound, analyseSite, chooseMarkets, companyOf, matchHs, chooseProvider, research, seasonOf, withoutContacts, type Deps } from "../lib/ai/agent";
+import { askClaude, claude } from "../lib/ai/claude";
 import { draftIsClean, marketSentence, templateDraft, type DraftFacts } from "../lib/ai/drafts";
+import { askGemini, gemini } from "../lib/ai/gemini";
+import { AiError, type Provider } from "../lib/ai/provider";
 import { isSource, readSse, sourcesOf, toSse, type AgentEvent, type BuyerFinding } from "../lib/ai/events";
-import { contactOf, findQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
+import { codeFits, contactOf, findQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
 import { createGet, createReader, isPublicIp, parseSiteUrl, readHtml, readSite, safeLookup, SiteError, type Page } from "../lib/ai/siteReader";
 import { BUYERS } from "../lib/buyers";
 import { SourceError, type Market, type MarketRow, type Monthly, type Supplier } from "../lib/types";
@@ -110,7 +112,7 @@ test("kaynak etiketi: türü, adı ve adresi olmayan bulgu geçerli sayılmaz", 
   assert.ok(isSource({ kind: "website", label: "a.com", url: "https://a.com/" }));
   assert.ok(isSource({ kind: "inference", label: "HS6" }));
   for (const bad of [null, {}, { kind: "website", label: "a.com" }, { kind: "external", label: "x" }, { kind: "tahmin", label: "x" }, { kind: "provider", label: "" }, { kind: "website", label: "x", url: "javascript:alert(1)" }]) assert.equal(isSource(bad), false);
-  assert.deepEqual(sourcesOf({ type: "drafts", drafts: [{ buyer: "1", name: "a", lang: "en", subject: "", body: "", by: "ai", sources: [] }] }), [null]);
+  assert.deepEqual(sourcesOf({ type: "drafts", drafts: [{ buyer: "1", name: "a", lang: "en", subject: "", body: "", by: "claude", sources: [] }] }), [null]);
 });
 
 test("olaylar SSE biçiminde gider, bölünmüş gelse de okunur", () => {
@@ -240,17 +242,17 @@ test("veri kaynağı cevap vermezse araştırma durur ve nedeni yazılır", asyn
 });
 
 test("yapay zekâ servisi hata verirse aynı akış önizleme modunda tamamlanır", async () => {
-  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai: async () => { throw new ClaudeError("keyRefused", "HTTP 401"); } }), emit));
-  assert.deepEqual(list.filter((e) => e.type === "mode"), [{ type: "mode", mode: "ai" }, { type: "mode", mode: "demo", reason: "keyRefused" }]);
+  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai: { ...claude, ask: async () => { throw new AiError("keyRefused", "HTTP 401"); } } }), emit));
+  assert.deepEqual(list.filter((e) => e.type === "mode"), [{ type: "mode", mode: "ai", provider: "claude" }, { type: "mode", mode: "demo", reason: "keyRefused" }]);
   assert.equal(last(list, "drafts").drafts[0].by, "template");
 });
 
 test("yapay zekânın verdiği kod katalogda, alıntı sitede yoksa kullanılmaz", async () => {
-  const ai: Deps["ai"] = async () => ({ found: [], queries: [], data: { company: "Uydurma AŞ", summary: "Balık ihraç eder.", products: [
-    { name: "Levrek", quote: "dondurulmuş levrek", hs: ["999999", "030384"] }, { name: "Bal", quote: "süzme bal satarız", hs: ["040900"] },
+  const ask: Provider["ask"] = async () => ({ found: [], queries: [], data: { company: "Uydurma AŞ", summary: "Balık ihraç eder.", products: [
+    { name: "Levrek", english: "frozen sea bass", quote: "dondurulmuş levrek", hs: ["999999", "030384"] }, { name: "Bal", english: "honey", quote: "süzme bal satarız", hs: ["040900"] },
   ] } });
-  const list = await collect((emit) => analyseSite({ url: "", text: "Biz dondurulmuş levrek satarız", lang: "tr" }, deps({ ai }), emit));
-  assert.deepEqual(last(list, "hs").options.map((o) => o.hs), ["030384"]);
+  const list = await collect((emit) => analyseSite({ url: "", text: "Biz dondurulmuş levrek satarız", lang: "tr" }, deps({ ai: { ...claude, ask } }), emit));
+  assert.deepEqual(last(list, "hs").options.map((o) => o.hs), ["030384", "030284"]);
   assert.equal(last(list, "profile").profile.company, null);
   assert.equal(last(list, "profile").profile.source.kind, "inference");
 });
@@ -259,8 +261,10 @@ const buyer: BuyerFinding = { id: "p0", name: "Nordfisch", country: "FR", countr
 const facts: DraftFacts = { hs: "030284", product: { tr: "Levrek", en: "Sea bass, fresh or chilled" }, company: "Ege", buyer, market: null };
 test("taslak: verilmeyen rakam, adres veya e-posta içeren metin reddedilir", () => {
   const given = `${buyer.quote} €12.3 million 2025`;
-  assert.ok(draftIsClean("„Bar entier 400/600 g“ (https://nordfisch.fr/bar). 12,3 millions en 2025, HS 0302.84.", facts, given));
-  for (const bad of ["Nous livrons 500 tonnes.", "https://baska.com", "ali@ege.com"]) assert.equal(draftIsClean(bad, facts, given), false);
+  assert.ok(draftIsClean("Bonjour,\n\n„Bar entier 400/600 g“ (https://nordfisch.fr/bar). 12,3 millions en 2025, HS 0302.84.", facts, given));
+  for (const bad of ["Nous livrons 500 tonnes.", "https://baska.com", "ali@ege.com", "We supply premium seafood.", "from our production facilities", "Wir haben langjährige Erfahrung"]) assert.equal(draftIsClean(`Bonjour,\n\n${bad}`, facts, given), false, bad);
+  const praised = { ...facts, buyer: { ...buyer, quote: "Our premium sea bass" } }; // iddia alıcının kendi cümlesindeyse sorun yok
+  assert.ok(draftIsClean("Hello,\n\nYour site says “Our premium sea bass”. Kind regards", praised, ""));
 });
 test("taslak şablonu: bilinmeyen pazar verisi ve firma adı uydurulmaz", () => {
   const d = templateDraft({ ...facts, company: null });
@@ -287,11 +291,113 @@ test("Claude istemcisi: anahtar yalnızca başlıkta gider, hatada yazılmaz; du
     assert.ok(sent.every((s) => !s.body.includes("gizli-deneme")));
     assert.equal(JSON.parse(sent[1].body).messages.at(-1).role, "assistant");
     globalThis.fetch = (async () => new Response("gizli-deneme", { status: 401 })) as never;
-    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: ClaudeError) => e.kind === "keyRefused" && !String(e).includes("gizli"));
+    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: AiError) => e.kind === "keyRefused" && !String(e).includes("gizli"));
     globalThis.fetch = (async () => Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }] })) as never;
-    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: ClaudeError) => e.kind === "failed");
+    await assert.rejects(askClaude({ system: "", user: "", schema: {} }), (e: AiError) => e.kind === "failed");
   } finally {
     globalThis.fetch = before[0];
     if (before[1] === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before[1];
   }
+});
+
+const withEnv = async (values: Record<string, string | undefined>, work: () => unknown) => {
+  const names = ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_MODEL"], before = names.map((n) => process.env[n]), fetchBefore = globalThis.fetch;
+  const set = (n: string, v: string | undefined) => { if (v === undefined) delete process.env[n]; else process.env[n] = v; };
+  names.forEach((n) => set(n, values[n]));
+  try { await work(); } finally { names.forEach((n, i) => set(n, before[i])); globalThis.fetch = fetchBefore; }
+};
+const geminiReply = (data: unknown, finishReason = "STOP") => Response.json({ candidates: [{ finishReason, content: { parts: [{ text: "düşünce", thought: true }, { text: JSON.stringify(data) }] } }] });
+
+test("sağlayıcı önceliği: önce Gemini, sonra Claude, ikisi de yoksa önizleme", async () => {
+  await withEnv({ GEMINI_API_KEY: "a", ANTHROPIC_API_KEY: "b" }, () => assert.equal(chooseProvider()?.id, "gemini"));
+  await withEnv({ ANTHROPIC_API_KEY: "b" }, () => assert.equal(chooseProvider()?.id, "claude"));
+  await withEnv({ GEMINI_API_KEY: "  " }, () => assert.equal(chooseProvider(), null));
+});
+
+test("Gemini istemcisi: anahtar yalnızca başlıkta gider, arama aracı hiç istenmez", () => withEnv({ GEMINI_API_KEY: "gizli-deneme" }, async () => {
+  const sent: { url: string; init: { headers: Record<string, string>; body: string } }[] = [];
+  globalThis.fetch = (async (url: string, init: never) => { sent.push({ url, init }); return geminiReply({ a: 1 }); }) as never;
+  assert.deepEqual(await askGemini({ system: "s", user: "u", schema: { type: "object" } }), { data: { a: 1 }, found: [], queries: [] });
+  assert.equal(sent[0].init.headers["x-goog-api-key"], "gizli-deneme");
+  assert.equal(JSON.parse(sent[0].init.body).generationConfig.responseFormat.text.mimeType, "APPLICATION_JSON");
+  assert.doesNotMatch(sent[0].url + sent[0].init.body, /gizli|google_?search/i);
+  await assert.rejects(askGemini({ system: "", user: "", schema: {}, searches: 3 }), AiError);
+  assert.equal(sent.length, 1);
+}));
+
+test("Gemini istemcisi: model yoğunsa yedek model denenir", () => withEnv({ GEMINI_API_KEY: "x" }, async () => {
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: string) => { urls.push(url); return urls.length === 1 ? new Response("", { status: 503 }) : geminiReply({ a: 2 }); }) as never;
+  assert.deepEqual((await askGemini({ system: "", user: "", schema: {} })).data, { a: 2 });
+  assert.equal(new Set(urls).size, 2);
+}));
+
+test("Gemini istemcisi: hatalar doğru türe ayrılır ve anahtarı yazmaz", () => withEnv({ GEMINI_API_KEY: "gizli-deneme" }, async () => {
+  const kind = async (make: () => Response) => {
+    let calls = 0;
+    globalThis.fetch = (async () => { calls++; return make(); }) as never;
+    const e = await askGemini({ system: "", user: "", schema: {} }).then(() => null, (x: AiError) => x);
+    assert.ok(e instanceof AiError && !String(e).includes("gizli"));
+    return [e.kind, calls];
+  };
+  const fail = (status: number, reason = "") => () => Response.json({ error: { message: "gizli-deneme", details: [{ reason }] } }, { status });
+  assert.deepEqual(await kind(fail(400, "API_KEY_INVALID")), ["keyRefused", 1]);
+  assert.deepEqual(await kind(fail(400)), ["failed", 1]);
+  assert.deepEqual(await kind(fail(403)), ["keyRefused", 1]);
+  assert.deepEqual(await kind(fail(429)), ["busy", 2]); // bir kez yeniden denenir
+  assert.deepEqual(await kind(() => geminiReply({}, "MAX_TOKENS")), ["failed", 1]);
+  assert.deepEqual(await kind(() => Response.json({ promptFeedback: { blockReason: "SAFETY" } })), ["failed", 1]);
+}));
+
+const goodDraft: Provider["ask"] = async ({ user }) => ({ found: [], queries: [], data: { drafts: (JSON.parse(user) as { id: string; buyer: string; seller: string; quoteFromTheirWebsite: string; quoteUrl: string }[]).map((x) => ({ id: x.id, subject: "Wolfsbarsch aus der Türkei", body: `Guten Tag ${x.buyer},\n\nwir sind ${x.seller}. Auf Ihrer Website: „${x.quoteFromTheirWebsite}“ (${x.quoteUrl}). ${"Wir liefern Wolfsbarsch. ".repeat(5)}` })) } });
+test("Gemini modu: arama yapılmaz, pilot liste notla kullanılır, taslağı Gemini yazar", async () => {
+  const asked: (number | undefined)[] = [];
+  const ai: Provider = { ...gemini, ask: (q) => { asked.push(q.searches); return goodDraft(q); } };
+  const list = await collect((emit) => research({ hs: "030284", company: "Kılıç Deniz", lang: "tr" }, deps({ ai }), emit));
+  assert.deepEqual(list.filter((e) => e.type === "mode"), [{ type: "mode", mode: "ai", provider: "gemini" }]);
+  assert.deepEqual(asked, [undefined]);
+  assert.ok(list.some((e) => e.type === "log" && e.code === "searchOff"));
+  assert.ok(last(list, "buyers").buyers.every((b) => b.from === "pilot"));
+  assert.equal(last(list, "drafts").drafts[0].by, "gemini");
+  assert.match(last(list, "drafts").drafts[0].body, /wir sind Kılıç Deniz\./); // adı kod yerleştirir
+  assert.ok(list.flatMap(sourcesOf).every(isSource));
+});
+
+test("yalnızca arama başarısızsa pilot listeye düşülür, yapay zekâ taslakta çalışmaya devam eder", async () => {
+  const ai: Provider = { ...claude, ask: async (q) => { if (q.searches) throw new AiError("busy", "HTTP 429"); return goodDraft(q); } };
+  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai }), emit));
+  assert.equal(list.filter((e) => e.type === "mode").length, 1);
+  assert.ok(list.some((e) => e.type === "log" && e.code === "searchFailed"));
+  assert.equal(last(list, "drafts").drafts[0].by, "claude");
+});
+
+test("Gemini taslağı uydurma rakam içerirse şablona dönülür", async () => {
+  const ai: Provider = { ...gemini, ask: async (q) => { const a = await goodDraft(q); (a.data as { drafts: { body: string }[] }).drafts[0].body += " Kapazität 750 Tonnen."; return a; } };
+  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai }), emit));
+  assert.equal(last(list, "drafts").drafts[0].by, "template");
+  assert.ok(list.some((e) => e.type === "log" && e.code === "draftRejected"));
+});
+
+test("dış servise giden metinden e-posta ve telefon çıkarılır", () => {
+  assert.equal(withoutContacts("Ali: ali.veli@firma.com, +90 232 123 45 67. HS 030284, 400/600 g"), "Ali: [...], [...]. HS 030284, 400/600 g");
+});
+
+test("yapay zekânın önerdiği kod resmî tanımla uyuşmazsa elenir", async () => {
+  assert.equal(codeFits("fresh sea bream", "Fresh or chilled Atlantic salmon \"Salmo salar\" and Danube salmon"), false);
+  assert.equal(codeFits("sea bass", "Fresh or chilled fish, n.e.s."), false);
+  assert.equal(codeFits("wheat flour", "Wheat or meslin flour"), true);
+  assert.equal(codeFits("bluefin tuna", "Fresh or chilled Atlantic and Pacific bluefin tunas"), true);
+  assert.equal(codeFits("fresh fish", "Fresh or chilled fish, n.e.s."), false);
+  const names: Record<string, string> = { "030214": "Fresh or chilled Atlantic salmon", "110100": "Wheat or meslin flour" };
+  const products: Deps["products"] = async (q) => (names[q] ? [{ hs: q, tr: names[q], en: names[q] }] : []);
+  const ask: Provider["ask"] = async () => ({ found: [], queries: [], data: { company: "", summary: "", products: [
+    { name: "Çipura", english: "sea bream", quote: "AKDENİZ ÇİPURASI", hs: ["030214"] }, { name: "Un", english: "wheat flour", quote: "BUĞDAY UNU", hs: ["030214", "110100"] },
+  ] } });
+  const list = await collect((emit) => analyseSite({ url: "", text: "AKDENİZ ÇİPURASI ve BUĞDAY UNU", lang: "tr" }, deps({ products, ai: { ...gemini, ask } }), emit));
+  assert.deepEqual(last(list, "hs").options.map((o) => o.hs), ["030285", "110100"]);
+});
+
+test("büyük harfli Türkçe metinde de ürün bulunur", async () => {
+  assert.deepEqual((await matchHs("AKDENİZ ÇİPURASI\nSOMON ALABALIK", "", noProducts)).map((o) => o.hs).sort(), ["030211", "030285"]);
+  assert.equal(findQuote("AKDENİZ ÇİPURASI", TERMS["030285"]), "AKDENİZ ÇİPURASI");
 });

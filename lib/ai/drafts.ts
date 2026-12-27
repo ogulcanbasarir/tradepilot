@@ -55,8 +55,11 @@ export function templateDraft(facts: DraftFacts): { lang: string; subject: strin
 }
 
 const digits = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/\D/g, ""));
-// Yapay zekânın yazdığı taslak, verilmeyen bir rakam, adres veya e-posta içeriyorsa kullanılmaz.
+// Satıcı hakkında bize söylenmeyen iddialar: kalite, tecrübe, tesis, belge, kapasite... Alıcının kendi sitesinden alınan cümle bunun dışındadır.
+const CLAIMS = /qualit|kwaliteit|calidad|jako[śs]|premium|certif|zertifi|gecertific|sustainab|nachhaltig|durab|duurza|sostenib|facilit|factory|fabrik|usine|stabiliment|leading|führend|leader|líder|toonaangevend|experience|expertise|erfahr|expérience|esperienz|experiencia|ervaring|capacity|kapazit|capacité|competitive|wettbewerb|compétitif|competitiv|reliab|zuverlässig|fiab|affidabil|trusted|renowned|international|haccp|\biso\b|\bbrc\b|\bifs\b/i;
+// Yapay zekânın yazdığı taslak, bu iddialardan birini veya verilmeyen bir rakam, adres veya e-posta içeriyorsa kullanılmaz.
 export function draftIsClean(text: string, facts: DraftFacts, given: string): boolean {
+  if (CLAIMS.test(facts.buyer.quote ? text.replaceAll(facts.buyer.quote, "") : text) || !text.includes("\n\n")) return false;
   const known = new Set(digits(`${given} ${facts.buyer.url} ${facts.hs}`));
   if (digits(text).some((d) => !known.has(d))) return false;
   if ((text.match(/https?:\/\/[^\s)>\]”"]+/g) ?? []).some((u) => u.replace(/[.,;]+$/, "") !== facts.buyer.url)) return false;
