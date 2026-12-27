@@ -1,5 +1,5 @@
 // Araştırma ajanının yayını. POST ile iki tür istek alır ve olayları SSE biçiminde akıtır:
-// { url, text, lang } siteyi okur ve ürün kodu önerir; { hs, company, lang } onaylanan kodla kalan adımları yürütür.
+// { url, text, lang } siteyi okur ve ürün kodu önerir; { hs, company, site, producer, lang } onaylanan kodla kalan adımları yürütür.
 import { NextResponse } from "next/server";
 import { analyseSite, realDeps, research, type Emit } from "@/lib/ai/agent";
 import { toSse } from "@/lib/ai/events";
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const body = await request.text().then((t) => (t.length > 8_000 ? null : JSON.parse(t)), () => null).catch(() => null) as Record<string, unknown> | null;
   const field = (name: string, most: number) => (typeof body?.[name] === "string" && (body[name] as string).length <= most ? (body[name] as string).trim() : "");
   const lang = body?.lang === "en" ? "en" : "tr";
-  const hs = field("hs", 6), url = field("url", 500), text = field("text", 2_000), company = field("company", 120);
+  const hs = field("hs", 6), url = field("url", 500), text = field("text", 2_000), company = field("company", 120), link = field("site", 500), site = /^https?:\/\/\S+$/.test(link) ? link : "";
   if (hs ? checkHs(hs) !== "ok" : !url && !text) return NextResponse.json({ error: "badRequest" }, { status: 400 });
 
   const stop = new AbortController();
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       const emit: Emit = (e) => write(toSse(e));
       const ping = setInterval(() => write(": ping\n\n"), PING);
       try {
-        await (hs ? research({ hs, company, lang }, realDeps(), emit, signal) : analyseSite({ url, text, lang }, realDeps(), emit, signal));
+        await (hs ? research({ hs, company, site, producer: body?.producer === true, lang }, realDeps(), emit, signal) : analyseSite({ url, text, lang }, realDeps(), emit, signal));
       } catch (error) {
         if (!signal.aborted) {
           console.error("Araştırma hatası:", error);

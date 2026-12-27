@@ -1,6 +1,6 @@
 // Kanıt kuralları. Hepsi sayfanın kendi metnine bakar; yapay zekânın yorumu etiketi değiştiremez.
 import { linkKind } from "../badges";
-import type { Contact, Label } from "./events";
+import type { Contact, Hook, HookKind, Label } from "./events";
 import type { Page } from "./siteReader";
 
 // Ürünün farklı dillerdeki adları. HS eşleştirmede ve anahtar yokken kanıt aramada kullanılır.
@@ -42,19 +42,53 @@ export const countOf = (text: string, terms: string[]): number => terms.reduce((
 
 // Alıntı sayfadan harfi harfine kesilir, düzeltilmez ve çevrilmez. Adres satırı kanıt sayılmaz.
 const LONGEST = 220;
+// Uzun paragraflar cümlelere bölünür; adres, telif ve çerez satırları kanıt sayılmaz.
+const BOILERPLATE = /https?:\/\/|www\.|©|copyright|all rights reserved|alle rechte|cookie|privacy|datenschutz/i;
+const sentencesOf = (text: string): string[] => text.split("\n").map((l) => l.trim().replace(/^["“„](.*)["”“]$/, "$1")).filter((l) => !BOILERPLATE.test(l))
+  .flatMap((l) => (l.length <= LONGEST ? [l] : l.split(/(?<=[.!?])\s+(?=\p{Lu})/u)));
 export function findQuote(text: string, terms: string[]): string | null {
   const has = (l: string) => terms.some((t) => wordOf(t).test(same(l)));
-  const lines = text.split("\n").map((l) => l.trim().replace(/^["“„](.*)["”“]$/, "$1")).filter((l) => !/https?:\/\/|www\./i.test(l) && has(l));
-  // Uzun paragrafta yalnızca ürünün geçtiği cümle alınır.
-  const parts = lines.flatMap((l) => (l.length <= LONGEST ? [l] : l.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter(has)));
+  const parts = sentencesOf(text).filter(has);
   // Tek kelimelik menü yazısı yerine cümle gibi bir satır tercih edilir.
-  const line = parts.find((l) => l.length >= 40 && l.length <= LONGEST) ?? [...parts].sort((a, b) => b.length - a.length)[0];
+  const line = parts.find((l) => l.length >= 40 && !l.endsWith(":")) ?? [...parts].sort((a, b) => b.length - a.length)[0];
   if (!line || line.length <= LONGEST) return line ?? null;
   const at = Math.min(...terms.map((t) => same(line).search(wordOf(t))).filter((i) => i >= 0));
   const start = at <= 70 ? 0 : line.indexOf(" ", at - 70) + 1;
   const end = start + LONGEST >= line.length ? line.length : line.lastIndexOf(" ", start + LONGEST);
   return line.slice(start, end).trim();
 }
+// E-postada atıf yapılacak ayrıntı. Sıra önem sırasıdır; bulunamazsa ürünün geçtiği cümle kullanılır.
+const HOOKS: [HookKind, RegExp][] = [
+  ["origin", /\b(origin|herkunft|ursprung|product of)\b[^.]{0,40}\b(turkey|türkiye|türkei)\b/iu],
+  ["privateLabel", /\bprivate[- ]label|\b(eigenmarke|handelsmarke)/iu],
+  ["import", /\b(direct(ly)? import|we import|importing directly|direktimport|wir importieren)/iu],
+  ["bulk", /\bbulk\b|\bgroßgebinde\b|\bfassware\b/iu],
+  ["farmed", /\b(farmed|farm[- ]raised|aus zucht|zuchtfisch)/iu],
+  ["wild", /\b(wild[- ]caught|wildfang)/iu],
+];
+export function findHook(text: string, terms: string[]): Hook | null {
+  const lines = sentencesOf(text).filter((l) => l.length >= 8 && l.length <= LONGEST && !l.endsWith(":") && !l.endsWith("?"));
+  const full = (l: string, kind: HookKind) => kind === "origin" || l.split(/\s+/).length >= 4; // menü yazısı atıf için yetersizdir
+  const near = (l: string) => (terms.some((t) => wordOf(t).test(same(l))) ? 2 : 0) + (l.length >= 30 ? 1 : 0); // ürünle aynı cümlede geçen ve cümle gibi olan önce gelir
+  for (const [kind, find] of HOOKS) {
+    const best = lines.filter((l) => find.test(l) && full(l, kind)).sort((a, b) => near(b) - near(a))[0];
+    // Bu ayrıntılar ancak ürünün adının geçtiği cümledeyse bu ürüne aittir; menşe ve özel marka firmanın geneli için de yazılabilir.
+    if (best && (near(best) >= 2 || !["farmed", "wild", "import", "bulk"].includes(kind))) return { kind, quote: best };
+  }
+  return null;
+}
+// Uzun cümleden, ürünün geçtiği anlamlı bölüm alınır; öyle bir bölüm yoksa virgülden veya kelime sonundan kısaltılır. Kelimeler değişmez.
+export function plainQuote(quote: string, most: number, terms: string[] = []): string {
+  const clean = (x: string) => x.trim().replace(/[.;,:\s–-]+$/, ""), count = (x: string) => x.trim().split(/\s+/).length;
+  if (count(quote) <= most) return clean(quote);
+  const part = quote.split(/\s[–—-]\s|-\s|[;,:(]|\.\s/).map(clean).find((x) => count(x) >= 3 && count(x) <= most && terms.some((t) => wordOf(t).test(same(x))));
+  if (part) return part;
+  const cut = quote.trim().split(/\s+/).slice(0, most).join(" "), comma = cut.lastIndexOf(",");
+  return clean(comma > cut.length / 2 ? cut.slice(0, comma) : cut);
+}
+// Satıcının kendi sitesinde üretici olduğunu söyleyen cümle; yoksa taslakta yalnızca "ihracatçı" yazılır.
+const MAKER = /üretiyoruz|üreticisi(yiz)?|üretimimiz|üretim tesis|yetiştiriciliği|yetiştiriyoruz|kendi üretim|\bwe (produce|manufacture|grow|farm)\b|\bour (own )?(production|factory|factories|farms|hatcher)|\b(producer|manufacturer) of\b/iu;
+export const findMaker = (text: string): string | null => sentencesOf(text).find((l) => l.length <= LONGEST && l.length >= 12 && MAKER.test(l)) ?? null;
 export const findRole = (text: string): string | null => { for (const r of ROLES) { const m = wordOf(r).exec(same(text)); if (m) return text.slice(m.index, m.index + m[0].length); } return null; };
 // Kendi üretimi Türkiye'de olan firma alıcıdan çok rakip veya ortak olabilir. Ürünün menşeinin Türkiye olması buna girmez;
 // bu yüzden "bizim" veya "kendi" anlamında bir kelime aranır.

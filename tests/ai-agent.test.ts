@@ -5,11 +5,13 @@ import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { acceptFound, analyseSite, chooseMarkets, companyOf, matchHs, chooseProvider, research, seasonOf, withoutContacts, type Deps } from "../lib/ai/agent";
 import { askClaude, claude } from "../lib/ai/claude";
-import { draftIsClean, marketSentence, templateDraft, type DraftFacts } from "../lib/ai/drafts";
+import { languageOf, mainOf, marketSentence, problemsOf, templateDraft, WORDS, wordsIn, type DraftFacts } from "../lib/ai/drafts";
+import { mailtoOf } from "../lib/ai/mail";
+import { buildReport } from "../lib/ai/report";
 import { askGemini, gemini } from "../lib/ai/gemini";
 import { AiError, type Provider } from "../lib/ai/provider";
-import { isSource, readSse, sourcesOf, toSse, type AgentEvent, type BuyerFinding } from "../lib/ai/events";
-import { codeFits, contactOf, findQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
+import { isSource, readSse, sourcesOf, toSse, type AgentEvent, type BuyerFinding, type HookKind, type MarketPick } from "../lib/ai/events";
+import { codeFits, contactOf, findHook, findMaker, findQuote, plainQuote, labelOf, ownSite, producesInTurkiye, TERMS } from "../lib/ai/evidence";
 import { createGet, createReader, isPublicIp, parseSiteUrl, readHtml, readSite, safeLookup, SiteError, type Page } from "../lib/ai/siteReader";
 import { BUYERS } from "../lib/buyers";
 import { SourceError, type Market, type MarketRow, type Monthly, type Supplier } from "../lib/types";
@@ -225,7 +227,8 @@ test("anahtar yokken akış önizleme modunda altı adımı bitirir ve uydurma b
   const { drafts } = last(two, "drafts");
   assert.equal(drafts.length, 1); // kanıtlı firma varken aday firmaya taslak yazılmaz
   assert.equal(drafts[0].lang, "de");
-  assert.match(drafts[0].body, /Wolfsbarsch frisch vom Großhandel[\s\S]*12,3 Mio\. €; 21,2 % davon/);
+  assert.match(drafts[0].body, /„Wolfsbarsch frisch vom Großhandel[\s\S]*12,3 Mio\. €; 21,2 % davon/);
+  assert.ok(two.some((e) => e.type === "now" && e.step === 4 && e.name === "deutschesee.de")); // canlı satır gerçekten açılan siteyi yazar
 });
 
 test("pilot listede olmayan üründe firma ve taslak uydurulmaz", async () => {
@@ -257,22 +260,110 @@ test("yapay zekânın verdiği kod katalogda, alıntı sitede yoksa kullanılmaz
   assert.equal(last(list, "profile").profile.source.kind, "inference");
 });
 
-const buyer: BuyerFinding = { id: "p0", name: "Nordfisch", country: "FR", countryKnown: true, url: "https://nordfisch.fr/bar", from: "pilot", label: "verified", note: null, quote: "Bar entier 400/600 g", roleWord: "importateur", producesInTurkiye: false, opened: true, contact: null, source: { kind: "website", label: "nordfisch.fr", url: "https://nordfisch.fr/bar" } };
-const facts: DraftFacts = { hs: "030284", product: { tr: "Levrek", en: "Sea bass, fresh or chilled" }, company: "Ege", buyer, market: null };
-test("taslak: verilmeyen rakam, adres veya e-posta içeren metin reddedilir", () => {
-  const given = `${buyer.quote} €12.3 million 2025`;
-  assert.ok(draftIsClean("Bonjour,\n\n„Bar entier 400/600 g“ (https://nordfisch.fr/bar). 12,3 millions en 2025, HS 0302.84.", facts, given));
-  for (const bad of ["Nous livrons 500 tonnes.", "https://baska.com", "ali@ege.com", "We supply premium seafood.", "from our production facilities", "Wir haben langjährige Erfahrung"]) assert.equal(draftIsClean(`Bonjour,\n\n${bad}`, facts, given), false, bad);
-  const praised = { ...facts, buyer: { ...buyer, quote: "Our premium sea bass" } }; // iddia alıcının kendi cümlesindeyse sorun yok
-  assert.ok(draftIsClean("Hello,\n\nYour site says “Our premium sea bass”. Kind regards", praised, ""));
+const buyer: BuyerFinding = {
+  id: "p0", name: "Nordfisch", country: "DE", countryKnown: true, url: "https://nordfisch.de/bass", from: "pilot", label: "verified", note: null, quote: "Wolfsbarsch 400/600 g, frisch auf Eis", hook: null,
+  roleWord: "Importeur", producesInTurkiye: false, opened: true, contact: null, source: { kind: "website", label: "nordfisch.de", url: "https://nordfisch.de/bass" },
+};
+const pick: MarketPick = { code: "DE", year: 2025, currency: "€", data: "eurostat", value: 21_300_000, change: 4, annual: null, shareTR: 0.8, rankTR: 9, priceTR: null, price: 7.5, reasons: [], source: { kind: "provider", label: "Eurostat", url: "https://ec.europa.eu/" } };
+const facts: DraftFacts = { hs: "030284", product: { tr: "Levrek", en: "Sea bass, fresh or chilled" }, company: "Ege Balık", buyer, market: pick };
+const inLand = (country: string, x: Partial<BuyerFinding> = {}): DraftFacts => ({ ...facts, buyer: { ...buyer, country, ...x }, market: { ...pick, code: country } });
+
+test("hazır şablon üç dilde ve her durumda bütün taslak kurallarından geçer", () => {
+  const kinds: (HookKind | null)[] = [null, "origin", "privateLabel", "import", "bulk", "farmed", "wild"];
+  const long = `${"kelime ".repeat(34)}son.`;
+  for (const country of ["DE", "GB", "US", "NL", "TR"]) for (const hs of ["030284", "030384", "040900", "570242", "110100"]) for (const kind of kinds) for (const market of [true, false]) for (const producer of [true, false]) for (const quote of ["Private label", long]) {
+    const base = inLand(country, { quote, hook: kind && { kind, quote } });
+    const f = { ...base, hs, product: { tr: "Buğday unu", en: "Wheat flour" }, producer, market: market ? base.market : null };
+    const d = templateDraft(f);
+    assert.deepEqual(problemsOf(d, f), [], `${country} ${hs} ${kind} ${market}\n${d.subject}\n${d.body}`);
+    const count = wordsIn(mainOf(d.body).join(" "));
+    assert.ok(count >= WORDS.least && count <= WORDS.most && mainOf(d.body).length === 3);
+  }
 });
-test("taslak şablonu: bilinmeyen pazar verisi ve firma adı uydurulmaz", () => {
-  const d = templateDraft({ ...facts, company: null });
-  assert.equal(d.lang, "en");
-  assert.match(d.body, /\[Your company\]/);
-  assert.match(d.body, /“Bar entier 400\/600 g” \(https:\/\/nordfisch\.fr\/bar\)/);
-  assert.doesNotMatch(d.body, /According to|null|undefined|NaN/);
-  assert.equal(marketSentence({ ...facts, market: { code: "FR", year: 2025, currency: "€", data: "eurostat", value: 30_000, change: null, annual: null, shareTR: null, rankTR: null, priceTR: null, price: null, reasons: [], source: buyer.source } }, "en"), "");
+
+test("taslak dili: ürün adı o dilde yazılır, adı bilinmeyen ürün İngilizceye döner", () => {
+  assert.equal(languageOf("DE", "040900"), "de");
+  assert.equal(languageOf("DE", "110100"), "en");
+  assert.equal(languageOf("FR", "040900"), "en");
+  assert.equal(languageOf("TR", "040900"), "tr");
+  const honey = (country: string) => templateDraft({ ...inLand(country, { quote: null }), hs: "040900" });
+  assert.equal(honey("DE").subject, "Naturhonig aus der Türkei (HS 040900): Gespräch zur Belieferung");
+  assert.equal(honey("GB").subject, "Natural honey from Türkiye (HS 040900): supply discussion");
+  assert.equal(honey("TR").subject, "Türkiye'den doğal bal (HS 040900) tedarik görüşmesi");
+  assert.doesNotMatch(honey("DE").body, /honey|doğal/i);
+  const mixed = honey("DE");
+  assert.ok(problemsOf({ ...mixed, body: mixed.body.replace("Wir liefern Naturhonig", "Wir liefern Natural honey") }, { ...inLand("DE", { quote: null }), hs: "040900" }).includes("karma dil"));
+  assert.ok(problemsOf({ ...honey("GB"), lang: "de" }, { ...inLand("DE", { quote: null }), hs: "040900" }).includes("dil"));
+});
+
+test("taslak kuralları: uydurma iddia, rakam, adres, genel konu ve uzunluk reddedilir", () => {
+  const f = inLand("GB", { quote: "Our premium sea bass, 400/600 g" }), good = templateDraft(f);
+  assert.deepEqual(problemsOf(good, f), []); // "premium" alıcının kendi cümlesinde serbesttir
+  const withText = (x: string) => problemsOf({ ...good, body: good.body.replace("We supply", `${x} We supply`) }, f);
+  for (const claim of ["We are a leading exporter.", "Our fish is premium.", "We have ISO documents.", "We offer high capacity.", "Our facilities are modern.", "We are certified.", "We follow your product category closely.", "We monitor developments in this sector regularly."]) assert.ok(withText(claim).includes("iddia"), claim);
+  assert.ok(withText("We ship 500 tonnes.").includes("rakam"));
+  assert.ok(withText("See https://baska.com now.").includes("adres"));
+  assert.ok(withText("Write to ali@ege.com.").includes("adres"));
+  assert.ok(withText("word ".repeat(70)).some((p) => p.startsWith("uzunluk")));
+  assert.ok(problemsOf({ ...good, body: ["Dear team,", "Hello.", "x", "call", "Bye"].join("\n\n") }, f).some((p) => p.startsWith("uzunluk")));
+  for (const subject of ["Cooperation proposal", "Partnership proposal for sea bass (HS 030284)", "Sea bass"]) assert.ok(problemsOf({ ...good, subject }, f).includes("genel konu"), subject);
+  assert.ok(problemsOf(good, inLand("GB", { quote: "Completely different sentence here" })).includes("kanca"));
+});
+
+test("taslakta bilinmeyen değer ve UN Comtrade verisi yazılmaz", () => {
+  const f = { ...facts, company: null, market: null, buyer: { ...buyer, country: "AE" } };
+  assert.match(templateDraft(f).body, /\[Your company\]/);
+  assert.doesNotMatch(templateDraft(f).body, /According to|null|undefined|NaN/);
+  assert.equal(marketSentence({ ...facts, market: { ...pick, value: 30_000 } }, "en"), "");
+  assert.equal(marketSentence({ ...facts, market: { ...pick, data: "comtrade" } }, "en"), "");
+  assert.doesNotMatch(marketSentence({ ...facts, market: { ...pick, shareTR: null } }, "en"), /came from/);
+  // Dizin sayfasından alınan cümleye "sitenizde" diye atıf yapılmaz.
+  assert.doesNotMatch(templateDraft({ ...f, buyer: { ...f.buyer, source: { ...buyer.source, kind: "external" } } }).body, /Your website|One line/);
+  assert.match(templateDraft({ ...f, producer: true }).body, /a producer and exporter/);
+});
+
+test("mailto bağlantısı boş alıcıyla ve güvenli kodlanmış açılır", () => {
+  const link = mailtoOf("Bal & honey?\r\nBcc: x@y.com", "Merhaba,\n\n%100 & #1 ş=ğ");
+  assert.ok(link.startsWith("mailto:?subject="));
+  assert.doesNotMatch(link, /[\s#]|%0D%0ABcc/i);
+  const query = new URLSearchParams(link.slice("mailto:?".length));
+  assert.deepEqual([...query.keys()], ["subject", "body"]);
+  assert.equal(query.get("subject"), "Bal & honey? Bcc: x@y.com");
+  assert.equal(query.get("body"), "Merhaba,\r\n\r\n%100 & #1 ş=ğ");
+});
+
+test("kanca ve üretici ifadesi sayfadan aynen alınır", () => {
+  const text = "We offer Private Label packing for sea bass.\nCountry of origin: Turkey\nFarmed salmon from Norway.";
+  assert.deepEqual(findHook(text, TERMS["030284"]), { kind: "origin", quote: "Country of origin: Turkey" });
+  assert.deepEqual(findHook(text.replace("Turkey", "Greece"), TERMS["030284"]), { kind: "privateLabel", quote: "We offer Private Label packing for sea bass." });
+  assert.equal(findHook("Farmed salmon from Norway, delivered daily.", TERMS["030284"]), null); // başka ürünün ayrıntısı
+  assert.equal(findMaker("Hakkımızda\n1990'dan beri levrek yetiştiriciliği yapıyoruz."), "1990'dan beri levrek yetiştiriciliği yapıyoruz.");
+  assert.equal(findQuote("© 2017 Dutch Gold Honey, All Rights Reserved. Site by someone\nContact us about bulk honey:", TERMS["040900"]), "Contact us about bulk honey:");
+  assert.equal(findHook("Order Bulk Maple Syrup today", TERMS["040900"]), null);
+  assert.equal(plainQuote("NETUNO’s Whole Branzino – also referred to as Bronzini or Mediterranean Sea Bass- is premium quality, certified and fully cleaned.", 16, TERMS["030284"]), "NETUNO’s Whole Branzino");
+  assert.equal(plainQuote("We directly import sea bass.", 16), "We directly import sea bass");
+  assert.equal(findHook("Private Label", TERMS["030284"]), null); // yalnızca menü yazısı
+  assert.equal(findMaker("Balık ihracatı yapıyoruz."), null);
+});
+
+test("rapor: para birimleri ayrı tabloda, bilinmeyen değer sıfır değil, uyarılar yerinde", () => {
+  const money = (code: string, currency: MarketPick["currency"], data: MarketPick["data"]): MarketPick => ({ ...pick, code, currency, data });
+  const input = {
+    lang: "tr" as const, today: new Date(2026, 11, 27), company: null, site: null, hs: "030284", product: "Levrek", provider: null, season: null, drafts: [{ ...templateDraft(facts), subject: "Düzenlenmiş konu", by: "template" as const, buyer: "p0", name: "Nordfisch", sources: [] }],
+    picks: [money("US", "$", "census"), { ...money("DE", "€", "eurostat"), shareTR: null, rankTR: null }, money("GB", "£", "hmrc"), money("AE", "$", "comtrade")], buyers: [buyer, { ...buyer, id: "p1", name: "Kapalı", label: "candidate" as const, quote: null, opened: false }],
+  };
+  const r = buildReport(input);
+  assert.deepEqual(r.markets.map((m) => [m.currency, m.rows.map((x) => x.country)]), [["€", ["Almanya"]], ["£", ["Birleşik Krallık"]], ["$", ["Amerika Birleşik Devletleri"]]]); // Comtrade satırı rapora girmez
+  assert.deepEqual(r.markets[0].rows[0].cells.slice(0, 5), ["2025", "21,3 milyon €", "+%4,0", "-", "-"]);
+  assert.equal(r.mode, "Önizleme");
+  assert.equal(buildReport({ ...input, provider: "gemini" }).mode, "Gemini AI");
+  assert.equal(r.file, "TradePilot-ihracat-raporu-030284-2026-12-27");
+  assert.equal(r.company, "Doğrulanmadı");
+  assert.deepEqual(r.firms.map((x) => [x.labelName, x.quote, x.person]), [["Doğrulandı", buyer.quote, "Doğrulanmadı"], ["Aday alıcı", null, "Doğrulanmadı"]]);
+  assert.equal(r.drafts[0].subject, "Düzenlenmiş konu");
+  assert.ok(r.notes.some((n) => /Census Bureau Data API/.test(n)) && r.notes.some((n) => /UNSD/.test(n)));
+  assert.ok(!buildReport({ ...input, picks: [pick] }).notes.some((n) => /Census Bureau Data API/.test(n)));
+  assert.ok(r.markets.flatMap((m) => m.rows.map((x) => x.source)).every(isSource));
 });
 
 test("Claude istemcisi: anahtar yalnızca başlıkta gider, hatada yazılmaz; duraklayan arama sürdürülür", async () => {
@@ -349,7 +440,13 @@ test("Gemini istemcisi: hatalar doğru türe ayrılır ve anahtarı yazmaz", () 
   assert.deepEqual(await kind(() => Response.json({ promptFeedback: { blockReason: "SAFETY" } })), ["failed", 1]);
 }));
 
-const goodDraft: Provider["ask"] = async ({ user }) => ({ found: [], queries: [], data: { drafts: (JSON.parse(user) as { id: string; buyer: string; seller: string; quoteFromTheirWebsite: string; quoteUrl: string }[]).map((x) => ({ id: x.id, subject: "Wolfsbarsch aus der Türkei", body: `Guten Tag ${x.buyer},\n\nwir sind ${x.seller}. Auf Ihrer Website: „${x.quoteFromTheirWebsite}“ (${x.quoteUrl}). ${"Wir liefern Wolfsbarsch. ".repeat(5)}` })) } });
+type Part = { value: string; cta: string };
+const letterFor = (x: { marketFact: string | null }): Part => ({
+  value: `${x.marketFact} Das sind Einfuhrwerte einschließlich Fracht und Versicherung und kein Preisangebot von uns.`,
+  cta: "Passt Ihnen in der nächsten Woche ein Telefonat von 15 Minuten? Wenn Sie zuerst die Unterlagen sehen möchten, sende ich Ihnen gern die technische Spezifikation und die Preisliste. Wer ist in Ihrem Haus für den Einkauf dieser Ware zuständig, damit ich mich dort melden kann?",
+});
+const draftsWith = (change: (l: Part) => Part): Provider["ask"] => async ({ user }) => ({ found: [], queries: [], data: { drafts: (JSON.parse(user) as (Parameters<typeof letterFor>[0] & { id: string })[]).map((x) => ({ id: x.id, ...change(letterFor(x)) })) } });
+const goodDraft = draftsWith((l) => l);
 test("Gemini modu: arama yapılmaz, pilot liste notla kullanılır, taslağı Gemini yazar", async () => {
   const asked: (number | undefined)[] = [];
   const ai: Provider = { ...gemini, ask: (q) => { asked.push(q.searches); return goodDraft(q); } };
@@ -359,7 +456,7 @@ test("Gemini modu: arama yapılmaz, pilot liste notla kullanılır, taslağı Ge
   assert.ok(list.some((e) => e.type === "log" && e.code === "searchOff"));
   assert.ok(last(list, "buyers").buyers.every((b) => b.from === "pilot"));
   assert.equal(last(list, "drafts").drafts[0].by, "gemini");
-  assert.match(last(list, "drafts").drafts[0].body, /wir sind Kılıç Deniz\./); // adı kod yerleştirir
+  assert.match(last(list, "drafts").drafts[0].body, /„Wolfsbarsch frisch vom[\s\S]*im Namen von Kılıç Deniz, einem Exporteur/); // adı kod yerleştirir
   assert.ok(list.flatMap(sourcesOf).every(isSource));
 });
 
@@ -371,11 +468,16 @@ test("yalnızca arama başarısızsa pilot listeye düşülür, yapay zekâ tasl
   assert.equal(last(list, "drafts").drafts[0].by, "claude");
 });
 
-test("Gemini taslağı uydurma rakam içerirse şablona dönülür", async () => {
-  const ai: Provider = { ...gemini, ask: async (q) => { const a = await goodDraft(q); (a.data as { drafts: { body: string }[] }).drafts[0].body += " Kapazität 750 Tonnen."; return a; } };
-  const list = await collect((emit) => research({ hs: "030284", company: "", lang: "tr" }, deps({ ai }), emit));
-  assert.equal(last(list, "drafts").drafts[0].by, "template");
-  assert.ok(list.some((e) => e.type === "log" && e.code === "draftRejected"));
+test("Gemini taslağı kurallara uymazsa şablona dönülür", async () => {
+  const bad: ((l: Part) => Part)[] = [
+    (l) => ({ ...l, cta: `${l.cta} Kapazität 750 Tonnen.` }), (l) => ({ ...l, value: `${l.value} Wir beobachten Ihren Markt.` }), (l) => ({ ...l, value: "Der Markt ist groß." }),
+    (l) => ({ ...l, value: l.value.replace("12,3", "12,8") }), (l) => ({ ...l, cta: "Danke." }), (l) => ({ ...l, cta: l.cta.replace("dieser Ware", "von sea bass") }), (l) => ({ ...l, value: `${l.value} Wir schreiben als exporter.` }),
+  ];
+  for (const change of bad) {
+    const list = await collect((emit) => research({ hs: "030284", company: "Ege", lang: "tr" }, deps({ ai: { ...gemini, ask: draftsWith(change) } }), emit));
+    assert.equal(last(list, "drafts").drafts[0].by, "template", String(change));
+    assert.ok(list.some((e) => e.type === "log" && e.code === "draftRejected"));
+  }
 });
 
 test("dış servise giden metinden e-posta ve telefon çıkarılır", () => {

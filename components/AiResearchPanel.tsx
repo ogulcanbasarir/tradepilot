@@ -2,11 +2,14 @@
 // Araştırma ajanının ekranı: solda altı adım ve durum satırları, sağda bulgular. Olaylar /api/ai/research adresinden canlı gelir.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { countryName } from "@/lib/countries";
-import { STEPS, readSse, type AgentEvent, type BuyerFinding, type DemoReason, type Draft, type HsOption, type LogCode, type MarketPick, type Profile, type Season, type Source, type Step } from "@/lib/ai/events";
+import { STEPS, type NowCode, readSse, type AgentEvent, type BuyerFinding, type DemoReason, type Draft, type HsOption, type LogCode, type MarketPick, type Profile, type Season, type Source, type Step } from "@/lib/ai/events";
 import { CHECKED } from "@/lib/buyers";
 import { CENSUS_NOTICE, formatters, TEXT, type Lang } from "@/lib/i18n";
 import type { Product } from "@/lib/products";
 import { PROVIDER_NAME, type ProviderId } from "@/lib/ai/provider";
+import { mailtoOf } from "@/lib/ai/mail";
+import { buildReport, type Report } from "@/lib/ai/report";
+import ResearchReport from "./ResearchReport";
 import SourceBadge from "./SourceBadge";
 
 export type Job = { id: number; url: string; text: string };
@@ -15,18 +18,20 @@ type Log = { step: Step; code: LogCode; name?: string; n?: number };
 type State = {
   phase: "idle" | "reading" | "confirm" | "running" | "done";
   mode: "ai" | "demo" | null; reason: DemoReason | null; status: number | null; provider: ProviderId | null;
+  now: { step: Step; code: NowCode; name: string; country?: string } | null;
   steps: Record<Step, Status>; logs: Log[];
   profile: Profile | null; options: HsOption[]; needText: string | null;
   hs: string | null; picks: MarketPick[] | null; season: Season | null; buyers: BuyerFinding[] | null; drafts: Draft[];
   error: string | null;
 };
 const WAITING = Object.fromEntries(STEPS.map((s) => [s, "wait"])) as Record<Step, Status>;
-const EMPTY: State = { phase: "idle", mode: null, reason: null, status: null, provider: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
+const EMPTY: State = { phase: "idle", mode: null, reason: null, status: null, provider: null, now: null, steps: WAITING, logs: [], profile: null, options: [], needText: null, hs: null, picks: null, season: null, buyers: null, drafts: [], error: null };
 
 function apply(s: State, e: AgentEvent): State {
   switch (e.type) {
     case "mode": return e.mode === "ai" ? { ...s, mode: "ai", provider: e.provider, reason: null, status: null } : { ...s, mode: "demo", provider: null, reason: e.reason, status: e.status ?? null };
     case "step": return { ...s, steps: { ...s.steps, [e.step]: e.status } };
+    case "now": return { ...s, now: e };
     case "log": return { ...s, logs: [...s.logs, e] };
     case "profile": return { ...s, profile: e.profile };
     case "hs": return { ...s, options: e.options };
@@ -35,7 +40,7 @@ function apply(s: State, e: AgentEvent): State {
     case "buyers": return { ...s, buyers: e.buyers };
     case "drafts": return { ...s, drafts: e.drafts };
     case "error": return { ...s, error: e.code };
-    case "end": return { ...s, phase: s.phase === "reading" ? "confirm" : "done" };
+    case "end": return { ...s, now: null, phase: s.phase === "reading" ? "confirm" : "done" };
   }
 }
 
@@ -47,6 +52,9 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
   const [chosen, setChosen] = useState("");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Product[] | "searching" | "failed" | null>(null);
+  const [edits, setEdits] = useState<Record<string, { subject: string; body: string }>>({}); // kullanıcının taslakta yaptığı değişiklikler rapora da girer
+  const [report, setReport] = useState<Report | null>(null);
+  const [seconds, setSeconds] = useState(0);
   const running = useRef<AbortController | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const langNow = useRef(lang);
@@ -57,9 +65,10 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
     const stop = new AbortController();
     running.current = stop;
     setS(first);
+    setEdits({});
     onBusy(true);
     let ended = false;
-    const fail = (code: string) => setS((now) => ({ ...now, error: code, phase: now.phase === "reading" && !now.options.length ? "idle" : "done", steps: Object.fromEntries(STEPS.map((k) => [k, now.steps[k] === "active" ? "empty" : now.steps[k]])) as State["steps"] }));
+    const fail = (code: string) => setS((now) => ({ ...now, now: null, error: code, phase: now.phase === "reading" && !now.options.length ? "idle" : "done", steps: Object.fromEntries(STEPS.map((k) => [k, now.steps[k] === "active" ? "empty" : now.steps[k]])) as State["steps"] }));
     try {
       const res = await fetch("/api/ai/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang: langNow.current }), signal: stop.signal });
       if (!res.ok || !res.body) return fail(res.status === 429 ? "tooMany" : res.status === 400 ? "badRequest" : "app");
@@ -93,10 +102,20 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
     if (root.current && root.current.getBoundingClientRect().top > window.innerHeight * 0.6) root.current.scrollIntoView({ block: "start" });
     void run({ url: job.url, text: job.text }, { ...EMPTY, phase: "reading" });
   }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Yalnızca gerçek çalışma süresi sayılır; kodun onaylanması beklenirken sayaç durur.
+  const working = s.phase === "reading" || s.phase === "running", firstPart = useRef(0);
+  useEffect(() => {
+    if (!working) return;
+    const base = s.phase === "running" ? firstPart.current : 0, from = Date.now();
+    const count = () => { const n = base + Math.floor((Date.now() - from) / 1000); if (s.phase === "reading") firstPart.current = n; setSeconds(n); };
+    count();
+    const timer = setInterval(count, 250);
+    return () => { count(); clearInterval(timer); };
+  }, [s.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => running.current?.abort(), []);
 
   // Kod değiştirilip yeniden başlatılırsa ilk adımın bulguları kalır, sonrakiler sıfırlanır.
-  const go = () => chosen && run({ hs: chosen, company: s.profile?.company ?? "" }, { ...s, phase: "running", steps: { ...WAITING, 1: "done" }, logs: s.logs.filter((l) => l.step === 1), needText: null, error: null, hs: chosen, picks: null, season: null, buyers: null, drafts: [] });
+  const go = () => chosen && run({ hs: chosen, company: s.profile?.company ?? "", site: s.profile?.site ?? "", producer: !!s.profile?.producer }, { ...s, phase: "running", steps: { ...WAITING, 1: "done" }, logs: s.logs.filter((l) => l.step === 1), now: null, needText: null, error: null, hs: chosen, picks: null, season: null, buyers: null, drafts: [] });
   const look = async () => {
     const q = query.trim();
     if (q.length < 2) return;
@@ -109,7 +128,13 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
     } catch { setHits("failed"); }
   };
 
-  const busy = s.phase === "reading" || s.phase === "running";
+  const busy = working;
+  const passed = STEPS.filter((k) => s.steps[k] === "done" || s.steps[k] === "empty").length, active = STEPS.find((k) => s.steps[k] === "active");
+  const draftOf = (d: Draft): Draft => ({ ...d, ...edits[d.buyer] });
+  const print = () => setReport(buildReport({
+    lang, today: new Date(), company: s.profile?.company ?? null, site: s.profile?.site ?? null, hs: s.hs!, product: nameHere(s.hs!)?.[lang] ?? t.code(s.hs!), provider: s.provider,
+    picks: s.picks ?? [], season: s.season, buyers: s.buyers ?? [], drafts: s.drafts.map(draftOf),
+  }));
   const nameHere = (hs: string): Record<Lang, string> | undefined => s.options.find((o) => o.hs === hs)?.name ?? (Array.isArray(hits) ? hits.find((p) => p.hs === hs) : undefined);
   const from = (source: Source) => (
     <span className="from">
@@ -118,7 +143,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
       {!source.url && source.kind === "provider" && source.label}
     </span>
   );
-  const mark = (st: Status): ReactNode => st === "done" ? <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m3 8.5 3.3 3.2L13 4.8" /></svg> : st === "empty" ? <i>–</i> : null;
+  const mark = (st: Status): ReactNode => st === "done" ? <svg className="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path pathLength="1" d="m3 8.5 3.3 3.2L13 4.8" /></svg> : st === "empty" ? <i>–</i> : null;
   const option = (hs: string, title: string, why?: string) => (
     <label key={hs} className="choice">
       <input type="radio" name="hs" value={hs} checked={chosen === hs} disabled={busy} onChange={() => setChosen(hs)} />
@@ -147,6 +172,17 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
 
   return (
     <div className="agent" ref={root}>
+      {s.phase !== "idle" && (
+        <div className="run">
+          <div className="run-top">
+            <b>{active ? a.steps[active].name : s.phase === "confirm" ? a.waitForYou : a.finished}</b>
+            <span>{passed}/{STEPS.length}</span><span role="timer" aria-live="off">{a.seconds(seconds)}</span>
+            {s.phase === "done" && s.picks && !s.error && <button className="btn primary" title={a.pdfAbout} onClick={print}>{a.pdf}</button>}
+          </div>
+          <div className="run-bar" role="progressbar" aria-label={a.progress} aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={passed}><i style={{ transform: `scaleX(${passed / STEPS.length})` }} /></div>
+        </div>
+      )}
+      {report && <ResearchReport report={report} lang={lang} onClose={() => setReport(null)} />}
       <ol className="steps" aria-label={a.stepsLabel}>
         {STEPS.map((k) => (
           <li key={k} className={s.steps[k]} aria-current={s.steps[k] === "active" ? "step" : undefined}>
@@ -155,6 +191,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
               <b>{a.steps[k].name}</b><span className="sr-only"> ({a.status[s.steps[k]]})</span>
               {s.phase === "idle" && <p>{a.steps[k].about}</p>}
               {s.logs.filter((l) => l.step === k).slice(-5).map((l, i) => <p key={i}>{a.log[l.code](l.name ?? "", l.n ?? 0)}</p>)}
+              {s.steps[k] === "active" && s.now?.step === k && <p className="now">{a.now[s.now.code](s.now.name, s.now.country ? countryName(s.now.country, lang) : "")}</p>}
               {k === 1 && s.phase === "confirm" && s.options.length > 0 && <p><strong>{a.waitForYou}</strong></p>}
             </div>
           </li>
@@ -174,6 +211,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
             <dl className="facts">
               <dt>{a.company}</dt><dd>{s.profile.company ?? a.unverified}</dd>
               <dt>{a.does}</dt><dd>{s.profile.summary}</dd>
+              {s.profile.producer && <><dt>{a.producer}</dt><dd>“{s.profile.producer}”</dd></>}
               <dt>{t.buyers.source}</dt><dd>{s.profile.source.label === "userText" ? a.yourText : from(s.profile.source)}</dd>
             </dl>
           </section>
@@ -227,6 +265,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
                   </div>
                   {b.quote ? <blockquote lang="">{b.quote}</blockquote> : <p>{s.steps[4] === "wait" || (s.steps[4] === "active" && !b.opened) ? a.checking : b.opened ? a.noQuote : a.notOpened}</p>}
                   {!b.quote && b.note && s.steps[4] !== "wait" && <p>{a.pilotNote} {b.note[lang]}</p>}
+                  {b.hook && b.hook.quote !== b.quote && <p>{a.hook[b.hook.kind]}: “{b.hook.quote}”</p>}
                   {b.roleWord && <p>{a.role(b.roleWord)}</p>}
                   {b.producesInTurkiye && <p className="caution">{a.rival}</p>}
                   <p>{from(b.source)}</p>
@@ -250,7 +289,7 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
             <div className="section-head"><h2>{a.draftsTitle}</h2></div>
             <p className="not-sent">{a.notSent}</p>
             <p className="muted">{a.draftRules}</p>
-            {s.drafts.map((d) => <DraftCard key={d.buyer + d.body} draft={d} lang={lang} from={from} />)}
+            {s.drafts.map((d) => <DraftCard key={d.buyer} draft={draftOf(d)} lang={lang} from={from} onEdit={(e) => setEdits((all) => ({ ...all, [d.buyer]: e }))} />)}
           </section>
         )}
       </div>
@@ -258,25 +297,25 @@ export default function AiResearchPanel({ lang, job, onBusy, onOpen }: Props) {
   );
 }
 
-function DraftCard({ draft, lang, from }: { draft: Draft; lang: Lang; from: (s: Source) => ReactNode }) {
-  const t = TEXT[lang], a = t.agent;
-  const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.body);
-  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(`${subject}\n\n${body}`); setCopied("ok"); } catch { setCopied("fail"); }
-    setTimeout(() => setCopied(""), 1600);
+type CardProps = { draft: Draft; lang: Lang; from: (s: Source) => ReactNode; onEdit: (e: { subject: string; body: string }) => void };
+function DraftCard({ draft, lang, from, onEdit }: CardProps) {
+  const t = TEXT[lang], a = t.agent, { subject, body } = draft;
+  const [copied, setCopied] = useState<{ what: "subject" | "body"; ok: boolean } | null>(null);
+  const copy = async (what: "subject" | "body") => {
+    try { await navigator.clipboard.writeText(draft[what]); setCopied({ what, ok: true }); } catch { setCopied({ what, ok: false }); }
+    setTimeout(() => setCopied(null), 1600);
   };
+  const button = (what: "subject" | "body", name: string) => <button className="btn" onClick={() => copy(what)} aria-live="polite">{copied?.what !== what ? name : copied.ok ? t.copied : t.copyFailed}</button>;
   return (
     <article className="draft">
       <div className="section-head">
         <h3>{draft.name} <small>{new Intl.DisplayNames([lang], { type: "language" }).of(draft.lang)} · {draft.by === "template" ? a.byTemplate : a.byAi(PROVIDER_NAME[draft.by])}</small></h3>
-        <button className="btn" onClick={copy} aria-live="polite">{copied === "ok" ? t.copied : copied === "fail" ? t.copyFailed : a.copy}</button>
       </div>
       <label htmlFor={`s-${draft.buyer}`}>{a.subject}</label>
-      <input id={`s-${draft.buyer}`} lang={draft.lang} value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <input id={`s-${draft.buyer}`} lang={draft.lang} value={subject} onChange={(e) => onEdit({ subject: e.target.value, body })} />
       <label htmlFor={`b-${draft.buyer}`}>{a.body}</label>
-      <textarea id={`b-${draft.buyer}`} lang={draft.lang} rows={15} value={body} onChange={(e) => setBody(e.target.value)} />
+      <textarea id={`b-${draft.buyer}`} lang={draft.lang} rows={15} value={body} onChange={(e) => onEdit({ subject, body: e.target.value })} />
+      <p className="acts">{button("subject", a.copySubject)}{button("body", a.copyBody)}<a className="btn" href={mailtoOf(subject, body)} title={a.openMailAbout}>{a.openMail}</a></p>
       <p className="uses">{a.uses} {draft.sources.map((x, i) => <span key={i}>{from(x)}</span>)}</p>
     </article>
   );

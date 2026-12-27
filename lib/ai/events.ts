@@ -14,7 +14,7 @@ export type Source = { kind: SourceKind; label: string; url?: string };
 // candidate: site açılamadı veya kanıt bulunamadı. Hiçbiri "alım yapıyor" anlamına gelmez.
 export type Label = "verified" | "likely" | "candidate";
 
-export type Profile = { company: string | null; site: string | null; summary: string; products: string[]; source: Source };
+export type Profile = { company: string | null; site: string | null; summary: string; products: string[]; producer: string | null; source: Source }; // producer: sitede üretici olduğunu söyleyen cümle
 export type HsOption = { hs: string; name: Record<Lang, string>; why: string; source: Source };
 export type Reason = "size" | "growing" | "lastYear" | "room" | "strong" | "ownCurrency";
 export type MarketPick = {
@@ -25,10 +25,13 @@ export type MarketPick = {
 };
 export type Season = { months: number[]; years: number[]; source: Source };
 export type Contact = { emails: string[]; phones: string[]; form: string | null; page: string; hidden: number }; // hidden: kişisel göründüğü için gösterilmeyen adres
+// Alıcının kendi sayfasında geçen ve e-postada atıf yapılabilecek tek ayrıntı.
+export type HookKind = "origin" | "privateLabel" | "import" | "bulk" | "farmed" | "wild";
+export type Hook = { kind: HookKind; quote: string };
 export type BuyerFinding = {
   id: string; name: string; country: string; countryKnown: boolean; url: string; from: "pilot" | "search";
   label: Label; note: Record<Lang, string> | null;
-  quote: string | null; roleWord: string | null; producesInTurkiye: boolean;
+  quote: string | null; hook: Hook | null; roleWord: string | null; producesInTurkiye: boolean;
   opened: boolean; contact: Contact | null; source: Source;
 };
 export type Draft = { buyer: string; name: string; lang: string; subject: string; body: string; by: "template" | ProviderId; sources: Source[] };
@@ -40,12 +43,15 @@ export type LogCode =
   | "openFailed" | "evidence" | "noEvidence"
   | "contactFound" | "contactNone" | "noPeople"
   | "draftReady" | "draftRejected" | "draftNone";
+// Sunucunun o anda gerçekten yaptığı iş. Ekrandaki canlı satır yalnızca bundan yazılır.
+export type NowCode = "open" | "data" | "read" | "search" | "write";
 export type DemoReason = "noKey" | AiErrorKind;
 
 export type AgentEvent =
   | { type: "mode"; mode: "ai"; provider: ProviderId }
   | { type: "mode"; mode: "demo"; reason: DemoReason; status?: number }
   | { type: "step"; step: Step; status: "active" | "done" | "empty" }
+  | { type: "now"; step: Step; code: NowCode; name: string; country?: string }
   | { type: "log"; step: Step; code: LogCode; name?: string; n?: number }
   | { type: "profile"; profile: Profile }
   | { type: "hs"; options: HsOption[] }
