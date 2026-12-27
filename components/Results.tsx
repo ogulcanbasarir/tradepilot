@@ -11,6 +11,7 @@ import type { ExportRow, Market, MarketRow, SourceId, SourceRow, Supplier, Warni
 import DataTable, { type Column } from "./DataTable";
 import LineChart, { type Line } from "./LineChart";
 import MonthlyCard from "./MonthlyCard";
+import RussiaCard from "./RussiaCard";
 import SourceBadge from "./SourceBadge";
 
 export default function Results({ market, lang, onCountry }: { market: Market; lang: Lang; onCountry: (c: string) => void }) {
@@ -117,6 +118,7 @@ export default function Results({ market, lang, onCountry }: { market: Market; l
       {!buy && exports?.year !== null && <MonthlyCard hs={market.hs} source="turkiye" lang={lang} />}
       {exportTable}
       {buy ? sourceTable : marketTable}
+      {!buy && <RussiaCard hs={market.hs} lang={lang} />}
       {market.missing.map((id) => <p key={id} className="card muted">{t.missing[id]}</p>)}
     </>
   );

@@ -74,6 +74,19 @@ export type Monthly = {
   fetched: string;
 };
 
+// Rusya'nın ayna verisi. Türkiye euro, diğer ülkeler dolar; ikisi hiçbir yerde birleşmez. null: kaynakta yok, sıfır değil.
+export type MirrorPartner = {
+  code: string; year: number | null; // ülkenin bu üründe ihracat bildirdiği son yıl
+  state: "reported" | "noRow" | "noReport"; // noRow: ihracat bildirmiş ama Rusya satırı yok. noReport: bu üründe hiç bildirimi yok
+  value: number | null; tonnes: number | null; price: number | null; change: number | null; valuation: "FOB" | "UNKNOWN" | null;
+};
+export type Mirror = {
+  hs: string;
+  turkiye: { status: "failed" } | { status: "ok"; year: number | null; value: number | null; tonnes: number | null; price: number | null; share: number | null; change: number | null; annual: number | null; provisional: boolean; updated: string | null; fetched: string };
+  monthly: Monthly | null; // yalnızca Türkiye'den Rusya'ya
+  partners: { status: "noKey" | "busy" | "failed" } | { status: "ok"; fetched: string; rows: MirrorPartner[] };
+};
+
 // Ekranda gösterilen veri uyarıları
 export type Warning =
   | { type: "staleYear"; year: number; latest: number } // bu ülkenin verisi diğerlerinden eski

@@ -84,3 +84,54 @@ export const comtradeProvider: TradeProvider = {
     return { records, sourceUpdatedAt: null, fetchedAt: fetched, missing: records.length ? [] : [reporter] };
   },
 };
+
+// Yalnızca Rusya ayna verisi için: seçili ülkelerin Rusya'ya bildirdiği ihracat. İthalat sorgusundan ayrıdır, onun kurallarını değiştirmez.
+// Bütün ülkeler tek istekte sorulur, günlük istek hakkı korunur. "Dünya" satırı da istenir: ülke o yıl bu üründe ihracat bildirmiş
+// ama Rusya satırı yoksa bu, ülkenin hiç bildirim yapmamasından ayırt edilir. Ortaklar süzüldüğü için toplam denetimi burada yapılamaz.
+const RUSSIA = 643;
+
+export function parseExportsToRussia(body: unknown, reporters: string[], hs6: string, from: number, to: number): (Row & { reporter: string })[] {
+  if (!isObject(body) || !Array.isArray(body.data) || body.error) throw bad("cevap beklenen biçimde değil");
+  if (body.count !== body.data.length) throw bad("satırların tamamı gelmedi");
+  const seen = new Set<string>();
+  return body.data.map((r: unknown) => {
+    if (!isObject(r)) throw bad("satır okunamadı");
+    const year = Number(r.period), reporter = reporters.find((c) => COMTRADE[c] === r.reporterCode);
+    if (!reporter || r.cmdCode !== hs6 || r.flowCode !== "X" || r.freqCode !== "A" || !(year >= from && year <= to) || (r.partnerCode !== RUSSIA && r.partnerCode !== 0)) throw bad("başka bir sorgunun satırı geldi");
+    for (const [name, total] of Object.entries(TOTAL)) if (String(r[name]).trim() !== String(total)) throw bad(`toplam olmayan satır geldi (${name})`);
+    const value = amount(r.primaryValue), version = EDITION[String(r.classificationCode)];
+    if (value === null) throw bad("değer okunamadı");
+    if (!version) throw bad(`tanınmayan HS baskısı ${r.classificationCode}`);
+    const partner = r.partnerCode === 0 ? "WORLD" : "RU";
+    if (seen.has(`${reporter}-${partner}-${year}`)) throw bad(`${year} ${reporter} iki kez geldi`);
+    seen.add(`${reporter}-${partner}-${year}`);
+    const net = r.isNetWgtEstimated === false ? amount(r.netWgt) : null;
+    return { reporter, year, partner, version, value, valuation: amount(r.fobvalue) === value ? "FOB" : "UNKNOWN", kg: net === 0 && value > 0 ? null : net };
+  });
+}
+
+export const comtradeRussiaProvider: TradeProvider = {
+  key: "un_comtrade",
+  covers: (q) => q.flow === "export" && yearlyImports({ ...q, flow: "import" }) && Array.isArray(q.partners) && q.partners.every((p) => p === "RU" || p === "WORLD")
+    && q.reporters.every((c) => Object.hasOwn(COMTRADE, c)) && yearsOf(q).to - yearsOf(q).from < MOST_YEARS,
+  async fetch(q) {
+    assertCovers(comtradeRussiaProvider, q);
+    const key = process.env.COMTRADE_API_KEY?.trim();
+    if (!key) throw new SourceError("noKey", "comtrade", "COMTRADE_API_KEY tanımlı değil");
+    const { from, to } = yearsOf(q), { partner2Code, customsCode, motCode } = TOTAL;
+    const url = `${API}?${new URLSearchParams({
+      reporterCode: q.reporters.map((c) => COMTRADE[c]).join(","), period: Array.from({ length: to - from + 1 }, (_, i) => from + i).join(","), cmdCode: q.hs6, flowCode: "X",
+      partnerCode: `0,${RUSSIA}`, partner2Code: String(partner2Code), customsCode, motCode: String(motCode),
+    })}`;
+    const { body, fetched } = await getJson("comtrade", url, WEEK, { "Ocp-Apim-Subscription-Key": key });
+    const rows = parseExportsToRussia(body, q.reporters, q.hs6, from, to);
+    const records = rows.filter((r) => q.partners.includes(r.partner)).map((r): TradeRecord => ({
+      source: "un_comtrade", reporter: r.reporter, partner: r.partner, partnerBasis: "unknown",
+      product: { system: "HS", version: r.version, code: q.hs6, hs6: q.hs6 },
+      flow: "export", flowDetail: "total", tradeSystem: "unknown", period: { freq: "A", start: `${r.year}-01-01` },
+      valuation: r.valuation, currency: "USD", value: r.value, netWeightKg: r.kg, grossWeightKg: null, quantity: null,
+      missingReason: r.kg === null ? "not_available" : null, status: "unknown",
+    }));
+    return { records, sourceUpdatedAt: null, fetchedAt: fetched, missing: q.reporters.filter((c) => !rows.some((r) => r.reporter === c)) };
+  },
+};

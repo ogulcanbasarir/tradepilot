@@ -300,6 +300,13 @@ textarea { display: block; width: 100%; border: 1px solid var(--edge); border-ra
 @keyframes breathe { 50% { box-shadow: 0 0 0 8px light-dark(#14538f12, #7fb4e61a); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
+/* Rusya ayna verisi: iç bölümler ayrı kart gibi görünmez, tek kartın parçasıdır. */
+.mirror { scroll-margin-top: 16px; }
+.mirror-label { margin-bottom: 10px; padding: 10px 14px; background: light-dark(#fdf8ea, #28220f); border: 1px solid light-dark(#dfcda0, #594a28); border-radius: var(--small); font-weight: 500; }
+.mirror > .btn, .mirror [role="alert"] .btn { margin-top: 12px; }
+.mirror .card { margin-top: 24px; padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.mirror .kpis > div { box-shadow: none; }
+
 /* Tablo: uzun liste kendi içinde kayar, başlık satırı üstte sabit kalır. */
 .scroll { overflow: auto; max-height: max(560px, 72vh); margin-top: 16px; border-block: 1px solid var(--line); }
 .more { margin-top: 14px; font-weight: 500; }

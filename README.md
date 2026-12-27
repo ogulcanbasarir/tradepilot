@@ -16,6 +16,10 @@ npm run dev
 Sonra tarayıcıda http://localhost:3000 adresini aç. Durdurmak için Komut İstemi'nde Ctrl + C.
 `npm install` yalnızca ilk seferde ve yeni paket eklendiğinde gerekir.
 
+## Rusya ayna verisi
+
+Satış modunda "Rusya · Ayna veri" kartı, Türkiye'nin Rusya'ya bildirdiği ihracatı (Eurostat DS-059341, FOB euro) ve seçili sekiz ülkenin UN Comtrade'e bildirdiği ihracatı (dolar) ayrı tablolarda gösterir. Rusya 48 pazara dahil değildir. Kart açılmadan sorgu gitmez, UN Comtrade'e ürün başına haftada tek istek gider.
+
 ## Araştırma ajanı
 
 "Web siteni analiz et" sekmesi altı adımda çalışır (`lib/ai`). Yapay zekâ için `.env.local` dosyasına `GEMINI_API_KEY=` veya `ANTHROPIC_API_KEY=` satırı eklenir ve uygulama yeniden başlatılır. İkisi de varsa Gemini kullanılır, hiçbiri yoksa önizleme modu açılır. Anahtarlar yalnızca sunucuda kalır. Modeller `GEMINI_MODEL` ve `ANTHROPIC_MODEL` ile değiştirilebilir.

@@ -177,7 +177,7 @@ export default function MarketScreen() {
                 <h2 className="product">{title}</h2>
                 <button className="btn" aria-pressed={isSaved} onClick={() => store(isSaved ? saved.filter((s) => !same(s, search)) : [...saved, { ...search, name: search.name ?? { hs: search.hs, tr: official.tr || title, en: official.en || title } }])}>{isSaved ? t.unsave : t.save}</button>
               </div>
-              <p className="muted">HS {search.hs.slice(0, 4)}.{search.hs.slice(4)} · {t.importsOf(countryName(search.country, lang))}</p>
+              <p className="muted">HS {search.hs.slice(0, 4)}.{search.hs.slice(4)} · {t.importsOf(countryName(search.country, lang))}{market && search.mode === "sell" && <> · <a href="#rusya">{t.mirror.title}</a></>}</p>
               {tariff && !tariff.text && <p>{t.notInTariff(tariff.date)}</p>}
               {forms.length > 0 && excludesFillet(search.hs) && <p className="muted">{t.noFillet}</p>}
               {market && mismatch && <p className="muted">{t.nameMismatch}</p>}
